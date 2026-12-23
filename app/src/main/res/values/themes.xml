@@ -1,0 +1,6 @@
+<resources>
+    <color name="paper">#FFF6F3EC</color>
+    <style name="Theme.Asli" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+</resources>

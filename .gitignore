@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+backend/.venv/
+backend/*.db
+backend/uploads/
+__pycache__/

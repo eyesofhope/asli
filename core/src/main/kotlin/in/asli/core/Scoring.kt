@@ -1,0 +1,160 @@
+package `in`.asli.core
+
+import kotlin.math.roundToInt
+
+/**
+ * Deterministic, on-device scoring. Thresholds are PROVISIONAL until FSSAI notifies its
+ * front-of-pack limits (Supreme Court judgment of 26 November 2026 asks for total sugar,
+ * saturated fat and salt).
+ *  - Solids "high": 21 g sugar, 5 g saturated fat, 450 mg sodium (FSSAI 2022 draft, as cited in that judgment).
+ *  - Drinks "high": 5 g sugar, 3 g saturated fat, 100 mg sodium (Chile, Law 20.606 final limits).
+ */
+object Scoring {
+    private data class Band(val moderateAbove: Double, val highAbove: Double, val maxPoints: Int)
+
+    private fun band(nutrient: Nutrient, drink: Boolean) = when (nutrient) {
+        Nutrient.SUGAR -> if (drink) Band(2.5, 5.0, 40) else Band(5.0, 21.0, 35)
+        Nutrient.SAT_FAT -> if (drink) Band(0.75, 3.0, 25) else Band(1.5, 5.0, 25)
+        Nutrient.SODIUM -> if (drink) Band(50.0, 100.0, 20) else Band(120.0, 450.0, 25)
+    }
+
+    private val drinkCategories = listOf("beverages", "drinks", "sodas", "juices", "nectars", "waters", "lassi", "buttermilk")
+    private val notDrinkCategories = listOf("plant-based-foods-and-beverages", "powder", "dried", "instant-coffee", "teas-leaves", "syrups", "tea-bags")
+    private val cookingCategories = setOf("salts", "sugars", "vegetable-oils", "cooking-oils", "ghee", "edible-oils", "mustard-oils", "sunflower-oils", "honeys", "jaggery")
+    private val cookingNames = Regex("""(?i)\b((iodi[sz]ed|rock|table)\s+salt|tata salt|(cooking|mustard|sunflower|groundnut|refined|coconut|olive|soybean|rice bran)\s+oil|desi ghee|cow ghee|pure ghee)\b""")
+
+    fun isDrink(p: Product): Boolean {
+        val tags = p.categories.map { it.substringAfter(':').lowercase() }.filter { t -> notDrinkCategories.none { it == t } }
+        if (tags.any { t -> t.contains("powder") }) return false
+        return tags.any { t -> drinkCategories.any { t == it || t.endsWith("-$it") } }
+    }
+
+    fun isCookingIngredient(p: Product): Boolean {
+        val tags = p.categories.map { it.substringAfter(':').lowercase() }
+        return tags.any { it in cookingCategories } || cookingNames.containsMatchIn(p.name)
+    }
+
+    private val saltInList = Regex("""(?i)\b(iodi[sz]ed salt|lodized salt|rock salt|salt)\b""")
+
+    /** Drops values that cannot be true, so a database typo never becomes advice. */
+    fun sanitise(p: Product, warnings: MutableList<String> = mutableListOf()): Nutrients {
+        var n = p.nutrients
+        val cooking = isCookingIngredient(p)
+        fun bad(what: String) { warnings += "The listed $what looks wrong, so we ignored it. Check the pack." }
+        fun grams(v: Double?, what: String): Double? = v?.let { if (it < 0 || it > 100) { bad(what); null } else it }
+
+        n = n.copy(
+            sugarG = grams(n.sugarG, "sugar"), satFatG = grams(n.satFatG, "saturated fat"),
+            totalFatG = grams(n.totalFatG, "fat"), transFatG = grams(n.transFatG, "trans fat"),
+            carbsG = grams(n.carbsG, "carbohydrate"), proteinG = grams(n.proteinG, "protein"),
+            fibreG = grams(n.fibreG, "fibre"),
+        )
+        n.sodiumMg?.let { if (it < 0 || it > if (cooking) 40_000.0 else 10_000.0) { bad("sodium"); n = n.copy(sodiumMg = null) } }
+        n.energyKcal?.let { if (it < 0 || it > 910) { bad("energy"); n = n.copy(energyKcal = null) } }
+        val (fat, sat) = n.totalFatG to n.satFatG
+        if (fat != null && sat != null && sat > fat + 0.5) { bad("saturated fat"); n = n.copy(satFatG = null) }
+        val (carbs, sugar) = n.carbsG to n.sugarG
+        if (carbs != null && sugar != null && sugar > carbs + 0.5) { bad("sugar"); n = n.copy(sugarG = null) }
+        // A zero that contradicts the ingredient list is a blank someone typed as 0.
+        if (n.sodiumMg == 0.0 && saltInList.containsMatchIn(p.ingredientsText)) n = n.copy(sodiumMg = null)
+        if (n.sugarG == 0.0 && Ingredients.sugarAliases(p.ingredientsText).contains("Sugar")) n = n.copy(sugarG = null)
+        return n
+    }
+
+    fun assess(product: Product): Assessment {
+        val warnings = mutableListOf<String>()
+        val n = sanitise(product, warnings)
+        val p = product.copy(nutrients = n)
+        val drink = isDrink(p)
+        val additives = (p.additiveCodes.map(Additives::canonical) + Additives.extractCodes(p.ingredientsText))
+            .distinct().map(Additives::lookup).sortedBy { it.risk.ordinal }
+
+        val values = mapOf(Nutrient.SUGAR to n.sugarG, Nutrient.SAT_FAT to n.satFatG, Nutrient.SODIUM to n.sodiumMg)
+        val readings = values.mapNotNull { (nutrient, value) ->
+            value?.let {
+                val b = band(nutrient, drink)
+                val level = when {
+                    it > b.highAbove -> Level.HIGH
+                    it > b.moderateAbove -> Level.MODERATE
+                    else -> Level.LOW
+                }
+                NutrientReading(nutrient, it, level, b.highAbove)
+            }
+        }
+        val lines = mutableListOf<ScoreLine>()
+        for (r in readings) {
+            val b = band(r.nutrient, drink)
+            val points = penalty(r.value, b)
+            if (points > 0) lines += ScoreLine(r.nutrient.label, -points, "${fmt(r.value)} ${r.nutrient.unit} per 100 ${if (drink) "ml" else "g"}")
+        }
+        if (!drink) n.energyKcal?.let {
+            val points = (((it - 250) / 250).coerceIn(0.0, 1.0) * 8).roundToInt()
+            if (points > 0) lines += ScoreLine("Energy dense", -points, "${fmt(it)} kcal per 100 g")
+        }
+        val trans = n.transFatG != null && n.transFatG > 0.2
+        if (trans) lines += ScoreLine("Trans fat", -15, "${fmt(n.transFatG!!)} g per 100")
+        val hydrogenated = Regex("""(?i)(partially\s+)?hydrogenated|vanaspati""").containsMatchIn(p.ingredientsText)
+        if (hydrogenated && !trans) lines += ScoreLine("Hydrogenated fat", -10, "Listed in ingredients")
+
+        val additivePenalty = additives.sumOf { when (it.risk) { Risk.HIGH -> 15L; Risk.MODERATE -> 6L; Risk.LIMITED -> 2L; else -> 0L } }.toInt().coerceAtMost(30)
+        if (additivePenalty > 0) {
+            val count = additives.count { it.risk != Risk.LOW && it.risk != Risk.UNKNOWN }
+            lines += ScoreLine("Additives", -additivePenalty, "$count of concern")
+        }
+        if (p.novaGroup == 4) lines += ScoreLine("Ultra-processed", -8, "NOVA group 4")
+        n.fibreG?.let { val pts = ((it / 6).coerceAtMost(1.0) * 6).roundToInt(); if (pts >= 2) lines += ScoreLine("Fibre", pts, "${fmt(it)} g per 100") }
+        n.proteinG?.let { val pts = ((it / 12).coerceAtMost(1.0) * 6).roundToInt(); if (pts >= 2) lines += ScoreLine("Protein", pts, "${fmt(it)} g per 100") }
+
+        val highs = readings.count { it.level == Level.HIGH }
+        val caps = buildList {
+            if (highs >= 2) add(34 to "Capped: high in $highs nutrients of concern")
+            if (highs == 1) add(49 to "Capped: high in ${readings.first { it.level == Level.HIGH }.nutrient.label.lowercase()}")
+            if (trans) add(34 to "Capped: contains trans fat")
+            if (additives.any { it.risk == Risk.HIGH }) add(49 to "Capped: contains an additive banned or withdrawn somewhere")
+            if (p.novaGroup == 4) add(74 to "Capped: ultra-processed food can't rate as Good")
+        }
+        val raw = (100 + lines.sumOf { it.points }).coerceIn(0, 100)
+        val cap = caps.minByOrNull { it.first }
+        val score = cap?.let { raw.coerceAtMost(it.first) } ?: raw
+
+        val missing = values.filterValues { it == null }.keys.map { it.label.lowercase() }
+        val cooking = isCookingIngredient(p)
+        // Missing numbers can only make a product worse, so a bad verdict still stands; a good one can't.
+        val unknown = missing.isNotEmpty() && highs == 0 && !trans
+        val verdict = when {
+            cooking -> Verdict.NOT_RATED
+            unknown -> Verdict.UNKNOWN
+            score >= 75 -> Verdict.GOOD
+            score >= 50 -> Verdict.OKAY
+            score >= 25 -> Verdict.LIMIT
+            else -> Verdict.AVOID
+        }
+        val rated = verdict != Verdict.UNKNOWN && verdict != Verdict.NOT_RATED
+        return Assessment(
+            score = if (rated) score else null,
+            verdict = verdict,
+            isDrink = drink,
+            readings = readings,
+            additives = additives,
+            breakdown = if (rated) lines else emptyList(),
+            capReason = if (rated && cap != null && raw > cap.first) cap.second else null,
+            claimChecks = Claims.check(p),
+            hiddenSugars = Ingredients.sugarAliases(p.ingredientsText),
+            missing = missing,
+            dataWarnings = warnings.distinct(),
+            sugarTeaspoonsPer100 = n.sugarG?.let { it / 4.2 },
+        )
+    }
+
+    /** 0 up to the moderate line, 60% of the maximum at the high line, full marks off at twice the high line. */
+    private fun penalty(v: Double, b: Band): Int {
+        val points = when {
+            v <= b.moderateAbove -> 0.0
+            v <= b.highAbove -> 0.6 * b.maxPoints * (v - b.moderateAbove) / (b.highAbove - b.moderateAbove)
+            else -> b.maxPoints * (0.6 + 0.4 * ((v - b.highAbove) / b.highAbove).coerceAtMost(1.0))
+        }
+        return points.roundToInt()
+    }
+
+    private fun fmt(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(java.util.Locale.US, v)
+}
