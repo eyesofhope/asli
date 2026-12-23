@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asli · Moderation</title>
+<style>
+  :root { --paper:#f6f3ec; --ink:#17150f; --muted:#5e594d; --line:#d8d2c2; --card:#fffdf8; --green:#1e6b45; --red:#a81f1a; --amber:#855d00; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { background:var(--ink); color:var(--paper); padding:16px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:22px; margin:0; letter-spacing:-0.02em; flex:1; }
+  header .who { font-size:13px; opacity:.75; }
+  main { max-width:980px; margin:0 auto; padding:20px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  .tabs { display:flex; gap:6px; flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:8px 14px; cursor:pointer; }
+  button:hover { border-color:var(--ink); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  button.tab.on { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  button.approve { background:var(--green); color:#fff; border-color:var(--green); }
+  button.reject { background:var(--red); color:#fff; border-color:var(--red); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:14px; }
+  .card h2 { font-size:19px; margin:0 0 2px; }
+  .meta { color:var(--muted); font-size:13px; margin-bottom:10px; word-break:break-word; }
+  .code { font-family:ui-monospace, Consolas, monospace; font-size:13px; border:1px solid var(--line); border-radius:6px; padding:1px 6px; background:var(--paper); }
+  .ing { white-space:pre-wrap; word-break:break-word; margin:8px 0 12px; }
+  .nutrients { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; margin-bottom:12px; }
+  .nut { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--paper); }
+  .nut b { display:block; font-size:17px; }
+  .nut span { color:var(--muted); font-size:12px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .actions input { flex:1; min-width:160px; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .empty { text-align:center; color:var(--muted); padding:48px 16px; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--ink); color:var(--paper); padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; }
+  .banner { background:#fff3d6; border:1px solid #e0c47a; color:#5a4300; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
+  .banner[hidden] { display:none; }
+  dialog { border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--ink); padding:22px; max-width:420px; width:92vw; }
+  dialog::backdrop { background:rgba(23,21,15,.45); }
+  dialog h2 { margin:0 0 6px; font-size:20px; }
+  dialog p { margin:0 0 14px; color:var(--muted); font-size:14px; }
+  dialog input { width:100%; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:12px; }
+  .links a { color:var(--paper); opacity:.8; font-size:13px; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:24px 12px 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Asli moderation</h1>
+  <span class="who" id="who"></span>
+  <button id="tokenBtn" type="button">Change token</button>
+</header>
+<main>
+  <div class="banner" id="banner" hidden></div>
+  <div class="bar">
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-status="pending" type="button">Pending</button>
+      <button class="tab" data-status="approved" type="button">Approved</button>
+      <button class="tab" data-status="rejected" type="button">Rejected</button>
+    </div>
+    <button id="reload" type="button">Reload</button>
+  </div>
+  <div id="list"></div>
+</main>
+<footer>Only approved submissions are shown in the app. Nothing here is public.</footer>
+<div class="toast" id="toast"></div>
+
+<dialog id="tokenDialog">
+  <h2>Admin token</h2>
+  <p>Paste the value of <code>ASLI_ADMIN_TOKEN</code>. It is kept in this browser tab only and sent as the <code>X-Admin-Token</code> header.</p>
+  <form method="dialog" id="tokenForm">
+    <input id="tokenInput" type="password" autocomplete="off" placeholder="Admin token" required>
+    <div class="actions">
+      <button class="primary" type="submit">Use token</button>
+      <button type="button" id="tokenCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var TOKEN_KEY = "asli_admin_token";
+  var state = { status: "pending", items: [] };
+  var listEl = document.getElementById("list");
+  var banner = document.getElementById("banner");
+  var dialog = document.getElementById("tokenDialog");
+  var toastTimer = null;
+
+  function token() { return sessionStorage.getItem(TOKEN_KEY) || ""; }
+
+  function toast(msg) {
+    var el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  async function api(path, options) {
+    options = options || {};
+    options.headers = Object.assign({ "X-Admin-Token": token() }, options.headers || {});
+    var res = await fetch(path, options);
+    if (res.status === 403 || res.status === 429) {
+      var data = null;
+      try { data = await res.json(); } catch (e) {}
+      throw new Error((data && data.detail) || "Not allowed");
+    }
+    if (!res.ok) {
+      var body = null;
+      try { body = await res.json(); } catch (e) {}
+      throw new Error((body && body.detail) || ("Request failed (" + res.status + ")"));
+    }
+    return res.json();
+  }
+
+  function showBanner(msg) {
+    banner.textContent = msg || "";
+    banner.hidden = !msg;
+  }
+
+  function updateWho() {
+    document.getElementById("who").textContent = token() ? "Token loaded for this tab" : "No token";
+  }
+
+  function fmtTime(seconds) {
+    if (!seconds) return "";
+    var d = new Date(seconds * 1000);
+    var mins = Math.round((Date.now() - d.getTime()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min ago";
+    if (mins < 60 * 24) return Math.round(mins / 60) + " h ago";
+    return d.toLocaleDateString();
+  }
+
+  function nutrientCards(product) {
+    var n = product.nutriments || {};
+    var rows = [
+      ["Sugar", n["sugars_100g"], "g"],
+      ["Saturated fat", n["saturated-fat_100g"], "g"],
+      ["Sodium", n["sodium_100g"] === undefined ? undefined : Math.round(n["sodium_100g"] * 1000 * 10) / 10, "mg"],
+      ["Energy", n["energy-kcal_100g"], "kcal"],
+      ["Total fat", n["fat_100g"], "g"],
+      ["Trans fat", n["trans-fat_100g"], "g"],
+      ["Carbohydrate", n["carbohydrates_100g"], "g"],
+      ["Protein", n["proteins_100g"], "g"],
+      ["Fibre", n["fiber_100g"], "g"]
+    ];
+    var grid = el("div", "nutrients");
+    rows.forEach(function (r) {
+      if (r[1] === undefined || r[1] === null) return;
+      var box = el("div", "nut");
+      box.appendChild(el("b", null, r[1] + " " + r[2]));
+      box.appendChild(el("span", null, r[0] + " per 100 g/ml"));
+      grid.appendChild(box);
+    });
+    if (!grid.childNodes.length) grid.appendChild(el("div", "meta", "No nutrition values provided."));
+    return grid;
+  }
+
+  function renderItem(item) {
+    var p = item.product || {};
+    var card = el("article", "card");
+
+    card.appendChild(el("h2", null, p.product_name || "Unnamed product"));
+    var drinks = (p.categories_tags || []).indexOf("en:beverages") >= 0;
+    var metaBits = [];
+    if (p.brands) metaBits.push(p.brands);
+    if (p.quantity) metaBits.push(p.quantity);
+    metaBits.push("barcode ");
+    var meta = el("div", "meta");
+    metaBits.forEach(function (bit, i) {
+      if (i === metaBits.length - 1) {
+        meta.appendChild(el("span", "code", item.barcode));
+      } else {
+        meta.appendChild(document.createTextNode(bit + " · "));
+      }
+    });
+    meta.appendChild(document.createTextNode(" · #" + item.id + " · " + fmtTime(item.created_at) + (drinks ? " · drink" : "")));
+    card.appendChild(meta);
+
+    card.appendChild(el("div", "ing", p.ingredients_text || "No ingredients listed."));
+    card.appendChild(nutrientCards(p));
+
+    var actions = el("div", "actions");
+    if (item.status === "pending") {
+      var note = el("input");
+      note.placeholder = "Optional note for the log";
+      note.maxLength = 500;
+      actions.appendChild(note);
+      var ok = el("button", "approve", "Approve");
+      var no = el("button", "reject", "Reject");
+      ok.addEventListener("click", function () { decide(item.id, "approve", note.value, ok); });
+      no.addEventListener("click", function () { decide(item.id, "reject", note.value, no); });
+      actions.appendChild(ok);
+      actions.appendChild(no);
+    } else {
+      if (item.note) actions.appendChild(el("span", "meta", "Note: " + item.note));
+      var redo = el("button", null, item.status === "approved" ? "Revoke approval" : "Reopen");
+      redo.addEventListener("click", function () { decide(item.id, "reopen", "", redo); });
+      actions.appendChild(redo);
+    }
+    var link = el("a", "meta", "Product JSON");
+    link.href = "/v1/products/" + encodeURIComponent(item.barcode);
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.style.marginLeft = "8px";
+    actions.appendChild(link);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function render() {
+    listEl.textContent = "";
+    if (!state.items.length) {
+      listEl.appendChild(el("div", "empty", state.status === "pending"
+        ? "Nothing waiting for review."
+        : "No " + state.status + " submissions yet."));
+      return;
+    }
+    state.items.forEach(function (item) { listEl.appendChild(renderItem(item)); });
+  }
+
+  async function load() {
+    showBanner("");
+    if (!token()) {
+      listEl.textContent = "";
+      listEl.appendChild(el("div", "empty", "Enter the admin token to start reviewing."));
+      dialog.showModal();
+      return;
+    }
+    updateWho();
+    try {
+      state.items = await api("/v1/admin/submissions?status=" + encodeURIComponent(state.status));
+      render();
+    } catch (err) {
+      listEl.textContent = "";
+      showBanner(err.message || "Could not load submissions.");
+      if (/token|not allowed/i.test(err.message || "")) dialog.showModal();
+    }
+  }
+
+  async function decide(id, decision, note, button) {
+    button.disabled = true;
+    try {
+      await api("/v1/admin/submissions/" + id + "/" + decision, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: note || "" })
+      });
+      state.items = state.items.filter(function (x) { return x.id !== id; });
+      render();
+      toast(decision === "approve" ? "Approved" : decision === "reject" ? "Rejected" : "Moved back to pending");
+    } catch (err) {
+      button.disabled = false;
+      toast(err.message || "That did not work");
+    }
+  }
+
+  document.getElementById("tabs").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button.tab");
+    if (!btn) return;
+    state.status = btn.dataset.status;
+    Array.prototype.forEach.call(document.querySelectorAll("button.tab"), function (b) {
+      b.classList.toggle("on", b === btn);
+    });
+    load();
+  });
+  document.getElementById("reload").addEventListener("click", load);
+  document.getElementById("tokenBtn").addEventListener("click", function () { dialog.showModal(); });
+  document.getElementById("tokenCancel").addEventListener("click", function () { dialog.close(); });
+  document.getElementById("tokenForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    sessionStorage.setItem(TOKEN_KEY, document.getElementById("tokenInput").value.trim());
+    document.getElementById("tokenInput").value = "";
+    load();
+  });
+  dialog.addEventListener("close", function () {
+    if (!token()) listEl.appendChild(el("div", "empty", "Enter the admin token to start reviewing."));
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("button.tab"), function (b) {
+    b.textContent = b.textContent;
+  });
+  load();
+})();
+</script>
+</body>
+</html>

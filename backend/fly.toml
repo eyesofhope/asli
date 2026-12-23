@@ -1,0 +1,32 @@
+# Deploy with Fly.io. Rename the app, then:
+#   fly launch --no-deploy --copy-config
+#   fly volumes create asli_data --region bom --size 1
+#   fly secrets set ASLI_ADMIN_TOKEN=... ASLI_CONTACT_EMAIL=you@example.com
+#   fly deploy
+app = "asli-api"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ASLI_DB = "/data/asli.db"
+  ASLI_TRUST_PROXY = "1"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[mounts]]
+  source = "asli_data"
+  destination = "/data"
