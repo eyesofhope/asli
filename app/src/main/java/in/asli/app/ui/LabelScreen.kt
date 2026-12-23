@@ -55,7 +55,9 @@ private enum class Field(val label: String, val max: Double) {
     SUGAR("Total sugar (g)", 100.0),
     SAT_FAT("Saturated fat (g)", 100.0),
     SODIUM("Sodium (mg)", 40000.0),
+    TOTAL_FAT("Total fat (g)", 100.0),
     TRANS_FAT("Trans fat (g)", 100.0),
+    CARBS("Carbohydrate (g)", 100.0),
     PROTEIN("Protein (g)", 100.0),
     FIBRE("Fibre (g)", 100.0),
 }
@@ -65,7 +67,9 @@ private fun Nutrients.of(f: Field) = when (f) {
     Field.SUGAR -> sugarG
     Field.SAT_FAT -> satFatG
     Field.SODIUM -> sodiumMg
+    Field.TOTAL_FAT -> totalFatG
     Field.TRANS_FAT -> transFatG
+    Field.CARBS -> carbsG
     Field.PROTEIN -> proteinG
     Field.FIBRE -> fibreG
 }
@@ -131,7 +135,17 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
 
     val numbers = values.mapIndexed { i, text -> text.toValue()?.takeIf { it >= 0 && it <= Field.entries[i].max } }
     val invalid = values.indices.filter { values[it].isNotBlank() && numbers[it] == null }.toSet()
-    val canSave = name.isNotBlank() && invalid.isEmpty() && (ingredients.isNotBlank() || numbers.any { it != null }) && !busy
+    fun num(f: Field) = numbers[f.ordinal]
+    val crossError = when {
+        num(Field.SUGAR) != null && num(Field.CARBS) != null && num(Field.SUGAR)!! > num(Field.CARBS)!! + 0.5 ->
+            "Total sugar can't be more than carbohydrate."
+        num(Field.SAT_FAT) != null && num(Field.TOTAL_FAT) != null && num(Field.SAT_FAT)!! > num(Field.TOTAL_FAT)!! + 0.5 ->
+            "Saturated fat can't be more than total fat."
+        num(Field.TRANS_FAT) != null && num(Field.TOTAL_FAT) != null && num(Field.TRANS_FAT)!! > num(Field.TOTAL_FAT)!! + 0.5 ->
+            "Trans fat can't be more than total fat."
+        else -> null
+    }
+    val canSave = name.trim().length >= 2 && invalid.isEmpty() && crossError == null && (ingredients.isNotBlank() || numbers.any { it != null }) && !busy
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         TopBar("Read the label", onBack)
@@ -178,6 +192,7 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                 }
             }
 
+            crossError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             if (model.canShare && Barcode.isValidGtin(barcode)) {
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(share, { share = it })
@@ -206,8 +221,8 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                             allergens = if (edited) emptyList() else old?.allergens.orEmpty(),
                             nutrients = old_n.copy(
                                 energyKcal = v(Field.ENERGY), sugarG = v(Field.SUGAR), satFatG = v(Field.SAT_FAT), sodiumMg = v(Field.SODIUM),
-                                transFatG = v(Field.TRANS_FAT), proteinG = v(Field.PROTEIN), fibreG = v(Field.FIBRE),
-                                totalFatG = null, carbsG = null,
+                                totalFatG = v(Field.TOTAL_FAT), transFatG = v(Field.TRANS_FAT), carbsG = v(Field.CARBS),
+                                proteinG = v(Field.PROTEIN), fibreG = v(Field.FIBRE),
                             ),
                             novaGroup = old?.novaGroup,
                             source = "Your label scan",
@@ -219,7 +234,7 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                 },
                 enabled = canSave, modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text("Show my result") }
-            if (!canSave && !busy) Text("Add a name and at least the ingredients or a number.", style = MaterialTheme.typography.bodySmall)
+            if (!canSave && !busy && crossError == null) Text("Add a name (at least 2 letters) and at least the ingredients or a number.", style = MaterialTheme.typography.bodySmall)
             Gap(32.dp)
         }
     }

@@ -13,7 +13,8 @@ import urllib.parse
 import urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/assets/catalog.bin"
-FIELDS = ("code,product_name,brands,quantity,categories_tags,ingredients_text,ingredients_text_en,"
+# search.openfoodfacts.org returns categories in `categories`; `categories_tags` is null there.
+FIELDS = ("code,product_name,brands,quantity,categories,categories_tags,ingredients_text,ingredients_text_en,"
           "additives_tags,allergens_tags,nutriments,nova_group,image_front_url")
 KEEP = ("energy-kcal_100g", "sugars_100g", "saturated-fat_100g", "sodium_100g", "fat_100g",
         "trans-fat_100g", "carbohydrates_100g", "proteins_100g", "fiber_100g")
@@ -24,7 +25,7 @@ def fetch(page: int) -> list:
         "q": 'countries:"en:india"', "sort_by": "-unique_scans_n", "page_size": 100, "page": page, "fields": FIELDS,
     })
     req = urllib.request.Request(f"https://search.openfoodfacts.org/search?{query}",
-                                 headers={"User-Agent": "Asli/0.1 (catalogue build)"})
+                                 headers={"User-Agent": "Asli/0.2 (catalogue build)"})
     for attempt in range(5):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -33,6 +34,17 @@ def fetch(page: int) -> list:
             print(f"page {page} attempt {attempt + 1}: {e}", flush=True)
             time.sleep(15 * (attempt + 1))
     return []
+
+
+def categories(slim: dict) -> list[str]:
+    raw = slim.get("categories") or slim.get("categories_tags") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    tags = [t.strip() for t in raw if isinstance(t, str) and t.strip()]
+    english = [t for t in tags if t.lower().startswith("en:")]
+    chosen = english or tags
+    # Broad tags come first in Open Food Facts; keep the last (narrowest) ones.
+    return chosen[-8:]
 
 
 def slim(p: dict) -> dict | None:
@@ -46,7 +58,7 @@ def slim(p: dict) -> dict | None:
     if isinstance(out.get("brands"), list):
         out["brands"] = ",".join(b.removeprefix("xx:") for b in out["brands"])
     out.update(product_name=name, ingredients_text=ingredients, nutriments=nutriments,
-               categories_tags=(p.get("categories_tags") or [])[-6:])
+               categories_tags=categories(p))
     return out
 
 
@@ -60,9 +72,10 @@ def main() -> None:
         for p in batch:
             if s := slim(p):
                 products[s["code"]] = s
-        print(f"page {page}: {len(products)} kept", flush=True)
+        with_categories = sum(1 for x in products.values() if x["categories_tags"])
+        print(f"page {page}: {len(products)} kept, {with_categories} with categories", flush=True)
         OUT.parent.mkdir(parents=True, exist_ok=True)
-        OUT.write_bytes(gzip.compress(json.dumps(list(products.values()), separators=(",", ":")).encode(), 9))
+        OUT.write_bytes(gzip.compress(json.dumps(list(products.values()), ensure_ascii=False, separators=(",", ":")).encode(), 9))
         time.sleep(3)  # Be polite to a free service.
     print(f"done: {len(products)} products, {OUT.stat().st_size // 1024} KB")
 

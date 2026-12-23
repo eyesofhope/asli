@@ -73,6 +73,43 @@ class ScoringTest {
         assertTrue(!Scoring.isDrink(product(categories = listOf("en:plant-based-foods-and-beverages", "en:instant-noodles"))))
     }
 
+    @Test fun colasAndFlavouredMilksUseDrinkThresholds() {
+        assertTrue(Scoring.isDrink(product("Coca-Cola Original", categories = listOf("en:beverages", "en:carbonated-drinks", "en:colas"))))
+        assertTrue(Scoring.isDrink(product("Mango Drink", categories = listOf("en:beverages", "en:fruit-juices"))))
+        assertTrue(Scoring.isDrink(product("Amul Kool", categories = listOf("en:dairies", "en:flavoured-milks"))))
+    }
+
+    @Test fun drinkPowdersAndTeaBagsAreNotDrinks() {
+        assertTrue(!Scoring.isDrink(product("Tang Orange", categories = listOf("en:beverages", "en:beverage-powders"))))
+        assertTrue(!Scoring.isDrink(product("Tetley Green Tea", categories = listOf("en:beverages", "en:tea-bags"))))
+        assertTrue(!Scoring.isDrink(product("Nescafe Classic", categories = listOf("en:beverages", "en:instant-coffee"))))
+        assertTrue(!Scoring.isDrink(product("Rose Sharbat", categories = listOf("en:beverages", "en:syrups"))))
+        assertTrue(!Scoring.isDrink(product("Horlicks Chocolate Delight", categories = listOf("en:beverages", "en:beverage-preparations", "en:instant-beverages", "en:sweetened-beverages"))))
+        assertTrue(!Scoring.isDrink(product("Rose Sharbat", categories = listOf("en:beverages", "en:syrups"))))
+        assertTrue(Scoring.isDrink(product("Milk", categories = listOf("en:dairies", "en:milks-liquid-and-powder", "en:milks", "en:whole-milks"))))
+        // Stray Open Food Facts tags must not hide an obvious soft drink or plant milk.
+        assertTrue(Scoring.isDrink(product("Sprite", categories = listOf("en:beverages-and-beverages-preparations", "en:beverages", "en:sodas", "en:sweetened-beverages"))))
+        assertTrue(Scoring.isDrink(product("Cola", categories = listOf("en:amber-maple-syrups", "en:Cold drinks", "en:Natural juice"))))
+        assertTrue(Scoring.isDrink(product("Almond milk", categories = listOf("en:plant-based-foods-and-beverages", "en:plant-based-milks"))))
+        assertTrue(!Scoring.isDrink(product("Instant noodles", categories = listOf("en:plant-based-foods-and-beverages", "en:instant-noodles"))))
+        assertTrue(!Scoring.isDrink(product("Cola syrup", categories = listOf("en:syrups", "en:colas"))))
+    }
+
+    @Test fun nameFallbackCatchesDrinksWithoutCategories() {
+        assertTrue(Scoring.isDrink(product("Coca-Cola Original")))
+        assertTrue(Scoring.isDrink(product("Tender Coconut Water")))
+        assertTrue(Scoring.isDrink(product("Milk", categories = emptyList())))
+        assertTrue(!Scoring.isDrink(product("Orange Juice Powder")))
+        assertTrue(!Scoring.isDrink(product("Chocolate Cake")))
+        assertTrue(!Scoring.isDrink(product("Cola Gummies", categories = listOf("en:snacks", "en:candies"))))
+    }
+
+    @Test fun sugaryColaIsCappedLikeAnyOtherDrink() {
+        val a = Scoring.assess(product("Cola", "Carbonated water, sugar", Nutrients(energyKcal = 44.0, sugarG = 10.9, satFatG = 0.0, sodiumMg = 10.0), listOf("en:beverages", "en:carbonated-drinks", "en:colas"), nova = 4))
+        assertEquals(Verdict.LIMIT, a.verdict)
+        assertTrue(a.score!! <= 49)
+    }
+
     @Test fun missingNumbersNeverProduceAGoodVerdict() {
         val a = Scoring.assess(product(n = Nutrients(sugarG = 1.0)))
         assertEquals(Verdict.UNKNOWN, a.verdict)
@@ -102,9 +139,22 @@ class ScoringTest {
     }
 
     @Test fun breakdownAddsUpToScoreWhenNotCapped() {
-        val a = Scoring.assess(product(n = Nutrients(sugarG = 10.0, satFatG = 2.0, sodiumMg = 200.0)))
+        val a = Scoring.assess(product(ingredients = "Oats, sugar, palm oil, salt", n = Nutrients(sugarG = 10.0, satFatG = 2.0, sodiumMg = 200.0)))
         assertNull(a.capReason)
         assertEquals(a.score, 100 + a.breakdown.sumOf { it.points })
+    }
+
+    @Test fun missingIngredientsNeverProduceAGoodVerdict() {
+        val a = Scoring.assess(product("Mystery oats", ingredients = "", n = Nutrients(sugarG = 1.0, satFatG = 1.0, sodiumMg = 10.0, fibreG = 8.0, proteinG = 10.0)))
+        assertEquals(Verdict.UNKNOWN, a.verdict)
+        assertNull(a.score)
+        assertTrue("ingredients" in a.missing)
+    }
+
+    @Test fun goodVerdictNeedsBothNumbersAndIngredients() {
+        val a = Scoring.assess(product("Rolled Oats", ingredients = "Rolled oats", n = Nutrients(sugarG = 1.0, satFatG = 1.0, sodiumMg = 5.0, fibreG = 10.0, proteinG = 12.0)))
+        assertEquals(Verdict.GOOD, a.verdict)
+        assertTrue(a.missing.isEmpty())
     }
 
     @Test fun bannedAdditiveCapsScore() {

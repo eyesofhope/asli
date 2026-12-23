@@ -66,7 +66,7 @@ enum class Verdict(val title: String, val summary: String) {
     OKAY("Okay sometimes", "Fine now and then. Check the points below."),
     LIMIT("Limit this", "Keep it occasional and keep portions small."),
     AVOID("Best avoided", "Several serious concerns for regular eating."),
-    UNKNOWN("Not enough data", "We won't call a product good when key numbers are missing. Scan the label to complete it."),
+    UNKNOWN("Not enough data", "We won't call a product good when key numbers or the ingredient list are missing. Scan the label to complete it."),
     NOT_RATED("Cooking ingredient", "Salt, sugar, oil and ghee aren't scored. What matters is how much you use."),
 }
 

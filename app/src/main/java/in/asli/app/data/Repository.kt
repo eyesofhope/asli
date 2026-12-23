@@ -143,15 +143,19 @@ class Repository(private val context: Context) {
         if (backend.isEmpty() || !Barcode.isValidGtin(product.barcode)) return@withContext false
         val n = product.nutrients
         val body = buildJsonObject {
-            put("barcode", product.barcode)
-            put("name", product.name)
-            put("brand", product.brand)
+            put("barcode", Barcode.normalise(product.barcode))
+            put("name", product.name.take(120))
+            put("brand", product.brand.take(80))
+            put("quantity", product.quantity.take(40))
             put("ingredients", product.ingredientsText.take(3000))
             put("is_drink", isDrink)
             n.energyKcal?.let { put("energy_kcal", it) }
             n.sugarG?.let { put("sugar_g", it) }
             n.satFatG?.let { put("sat_fat_g", it) }
             n.sodiumMg?.let { put("sodium_mg", it) }
+            n.totalFatG?.let { put("total_fat_g", it) }
+            n.transFatG?.let { put("trans_fat_g", it) }
+            n.carbsG?.let { put("carbs_g", it) }
             n.proteinG?.let { put("protein_g", it) }
             n.fibreG?.let { put("fibre_g", it) }
         }.toString()

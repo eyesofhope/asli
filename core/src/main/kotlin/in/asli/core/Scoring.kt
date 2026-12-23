@@ -18,15 +18,59 @@ object Scoring {
         Nutrient.SODIUM -> if (drink) Band(50.0, 100.0, 20) else Band(120.0, 450.0, 25)
     }
 
-    private val drinkCategories = listOf("beverages", "drinks", "sodas", "juices", "nectars", "waters", "lassi", "buttermilk")
-    private val notDrinkCategories = listOf("plant-based-foods-and-beverages", "powder", "dried", "instant-coffee", "teas-leaves", "syrups", "tea-bags")
+    // Categories that describe a ready-to-drink beverage specifically (not the generic "beverages" bucket).
+    private val specificDrinkTags = setOf(
+        "soft-drinks", "sodas", "colas", "carbonated-drinks", "juices", "juice", "fruit-juices", "vegetable-juices", "nectars",
+        "waters", "mineral-waters", "spring-waters", "drinking-water", "drinking-waters", "sparkling-waters",
+        "flavoured-waters", "flavored-waters", "coconut-waters", "coconut-water", "lassi", "buttermilk", "chaas",
+        "smoothies", "smoothie", "yogurt-drinks", "yoghurt-drinks", "energy-drinks", "sports-drinks", "isotonic-drinks",
+        "iced-teas", "iced-tea", "milks", "milk", "flavoured-milks", "flavored-milks", "plant-based-milks", "almond-milk",
+        "soy-milk", "soya-milk", "oat-milk", "rice-milk", "chocolate-milks", "coffee-drinks", "tea-drinks",
+    )
+    private val specificDrinkWords = setOf(
+        "soda", "sodas", "cola", "colas", "juice", "juices", "nectar", "nectars", "smoothie", "smoothies", "lassi",
+        "chaas", "buttermilk", "milkshake", "milkshakes",
+    )
+    private val drinkSuffixes = listOf("-drink", "-drinks", "-beverage", "-beverages", "-juice", "-juices", "-soda", "-sodas", "-nectar", "-nectars")
+    private val genericDrinkWords = setOf("beverage", "beverages", "drink", "drinks")
+    // Parent buckets on Open Food Facts that say nothing about whether the pack is a drink.
+    private val genericTags = setOf("plant-based-foods-and-beverages", "milks-liquid-and-powder")
+    // Sold as a powder, leaves or concentrate: never a ready-to-drink beverage.
+    private val neverDrinkTags = setOf(
+        "powder", "powdered-drinks", "beverage-powders", "drink-mixes", "instant-coffee", "teas-leaves", "tea-bags", "dried",
+    )
+    // Instant/preparation/concentrate tags: only a specific beverage category or a clear soft-drink name overrides them.
+    private val preparationTags = setOf(
+        "beverage-preparations", "beverages-and-beverages-preparations", "instant-beverages", "concentrates",
+        "fruit-juice-concentrates", "lemon-juice-concentrates",
+    )
+    // Sold as a syrup or sharbat: a concentrate, unless the name is plainly a soft drink.
+    private val syrupTags = setOf("syrups", "syrup", "cordial", "cordials", "squashes", "squash", "sharbat")
+    private val strongDrinkNames = Regex("""(?i)\b(cola|soda|soft\s+drink|carbonated|lemonade|thums?\s*up|7up|nimbooz|sprite|fanta|pepsi|mirinda|limca)\b""")
+    // Fallback only when a product has no usable category tags.
+    private val drinkNames = Regex(
+        """(?i)\b(cola|soda|soft\s+drink|carbonated(?:\s+drink)?|juice|nectar|mineral\s+water|drinking\s+water|spring\s+water|coconut\s+water|lassi|chaas|buttermilk|smoothie|energy\s+drink|iced\s+tea|lemonade|sharbat)\b"""
+    )
+    private val notDrinkNames = Regex("""(?i)\b(powder|mix|concentrate|syrup|cordial|squash|sharbat|baking|cake|biscuit|rusk|chocolate|bar)\b""")
+    private val milkNames = Regex("""(?i)^\s*(milk|toned\s+milk|double\s+toned\s+milk|full\s+cream\s+milk|skimmed\s+milk|pasteurised\s+milk|uht\s+milk)\s*$""")
     private val cookingCategories = setOf("salts", "sugars", "vegetable-oils", "cooking-oils", "ghee", "edible-oils", "mustard-oils", "sunflower-oils", "honeys", "jaggery")
     private val cookingNames = Regex("""(?i)\b((iodi[sz]ed|rock|table)\s+salt|tata salt|(cooking|mustard|sunflower|groundnut|refined|coconut|olive|soybean|rice bran)\s+oil|desi ghee|cow ghee|pure ghee)\b""")
 
+    private fun tagWords(tag: String) = tag.split('-', ' ', '_').filter { it.isNotEmpty() }
+
     fun isDrink(p: Product): Boolean {
-        val tags = p.categories.map { it.substringAfter(':').lowercase() }.filter { t -> notDrinkCategories.none { it == t } }
-        if (tags.any { t -> t.contains("powder") }) return false
-        return tags.any { t -> drinkCategories.any { t == it || t.endsWith("-$it") } }
+        val tags = p.categories.map { it.substringAfter(':').trim().lowercase() }.filter { it.isNotEmpty() && it !in genericTags }
+        if (tags.any { t -> t in neverDrinkTags || tagWords(t).any { it == "powder" || it == "powders" } }) return false
+        val words = tags.flatMap(::tagWords)
+        val specific = tags.any { it in specificDrinkTags } || words.any { it in specificDrinkWords }
+        val drinkish = specific || tags.any { t -> drinkSuffixes.any { t.endsWith(it) } } || words.any { it in genericDrinkWords }
+        val strongName = strongDrinkNames.containsMatchIn(p.name) && !notDrinkNames.containsMatchIn(p.name)
+        if (tags.any { it in preparationTags }) return specific || strongName
+        if (tags.any { it in syrupTags }) return (specific || strongName) && !notDrinkNames.containsMatchIn(p.name)
+        if (drinkish) return true
+        if (tags.isNotEmpty()) return false
+        if (notDrinkNames.containsMatchIn(p.name)) return false
+        return drinkNames.containsMatchIn(p.name) || milkNames.matches(p.name)
     }
 
     fun isCookingIngredient(p: Product): Boolean {
@@ -91,8 +135,9 @@ object Scoring {
             val points = (((it - 250) / 250).coerceIn(0.0, 1.0) * 8).roundToInt()
             if (points > 0) lines += ScoreLine("Energy dense", -points, "${fmt(it)} kcal per 100 g")
         }
-        val trans = n.transFatG != null && n.transFatG > 0.2
-        if (trans) lines += ScoreLine("Trans fat", -15, "${fmt(n.transFatG!!)} g per 100")
+        val transFat = n.transFatG?.takeIf { it > 0.2 }
+        val trans = transFat != null
+        if (transFat != null) lines += ScoreLine("Trans fat", -15, "${fmt(transFat)} g per 100")
         val hydrogenated = Regex("""(?i)(partially\s+)?hydrogenated|vanaspati""").containsMatchIn(p.ingredientsText)
         if (hydrogenated && !trans) lines += ScoreLine("Hydrogenated fat", -10, "Listed in ingredients")
 
@@ -117,9 +162,10 @@ object Scoring {
         val cap = caps.minByOrNull { it.first }
         val score = cap?.let { raw.coerceAtMost(it.first) } ?: raw
 
-        val missing = values.filterValues { it == null }.keys.map { it.label.lowercase() }
+        val missing = values.filterValues { it == null }.keys.map { it.label.lowercase() } +
+            if (p.ingredientsText.isBlank()) listOf("ingredients") else emptyList()
         val cooking = isCookingIngredient(p)
-        // Missing numbers can only make a product worse, so a bad verdict still stands; a good one can't.
+        // Missing data can only make a product worse, so a bad verdict still stands; a good one can't.
         val unknown = missing.isNotEmpty() && highs == 0 && !trans
         val verdict = when {
             cooking -> Verdict.NOT_RATED

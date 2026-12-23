@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -47,6 +48,7 @@ class AsliViewModel(app: Application) : AndroidViewModel(app) {
     val concerns = repo.concerns.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     val history = repo.history()
         .map { list -> list.map { Scored(it, Scoring.assess(it)) } }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
