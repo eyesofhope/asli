@@ -44,7 +44,12 @@ fun CompareScreen(model: AsliViewModel, first: String, second: String, onBack: (
                     }
                 }
             }
-            SectionTitle("Per 100 g / ml", "lower is better")
+            val basis = when {
+                a.assessment.isDrink && b.assessment.isDrink -> "Per 100 ml"
+                !a.assessment.isDrink && !b.assessment.isDrink -> "Per 100 g"
+                else -> "Per 100 g / ml"
+            }
+            SectionTitle(basis, "lower is better")
             fun value(item: Scored, n: Nutrient) = item.assessment.readings.firstOrNull { it.nutrient == n }?.value
             Nutrient.entries.forEach { n -> CompareRow("${n.label} (${n.unit})", value(a, n), value(b, n), lowerWins = true) }
             CompareRow("Additives of concern", concerns(a), concerns(b), lowerWins = true)

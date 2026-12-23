@@ -12,9 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +26,8 @@ import `in`.asli.core.Concern
 @Composable
 fun YouScreen(model: AsliViewModel, onBack: () -> Unit) {
     val selected by model.concerns.collectAsStateWithLifecycle()
+    val history by model.history.collectAsStateWithLifecycle()
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopBar("You", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -57,9 +61,17 @@ fun YouScreen(model: AsliViewModel, onBack: () -> Unit) {
                 "Product data © Open Food Facts contributors, under the Open Database License. Volunteers enter it, so it can be " +
                     "wrong or out of date. Asli is a guide, not medical advice."
             )
-            Gap(12.dp)
-            TextButton(onClick = { model.clearHistory() }) { Text("Clear scan history") }
+            if (history.isNotEmpty()) {
+                Gap(12.dp)
+                TextLink("Clear scan history") { confirmClear = true }
+            }
             Gap(32.dp)
         }
+    }
+    if (confirmClear) {
+        ClearHistoryDialog(
+            onDismiss = { confirmClear = false },
+            onConfirm = { confirmClear = false; model.clearHistory() },
+        )
     }
 }

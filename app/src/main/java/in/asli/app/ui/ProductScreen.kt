@@ -130,6 +130,7 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
     val (product, a, fromUser, alternatives) = state
     val concerns by model.concerns.collectAsStateWithLifecycle()
     val alerts = remember(product, a, concerns) { Profile.alerts(product, a, concerns) }
+    var imageFailed by remember(product.barcode) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,9 +139,10 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
                 val meta = listOf(product.brand, product.quantity).filter { it.isNotBlank() }.joinToString("  ·  ")
                 if (meta.isNotEmpty()) Text(meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            product.imageUrl?.let {
+            product.imageUrl?.takeIf { !imageFailed }?.let {
                 AsyncImage(
                     model = it, contentDescription = "Pack photo", contentScale = ContentScale.Fit,
+                    onError = { imageFailed = true },
                     modifier = Modifier.padding(start = 12.dp).size(88.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(4.dp),
                 )
             }
@@ -157,7 +159,7 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
             }
         }
 
-        a.dataWarnings.forEach { Gap(8.dp); Text(it, style = MaterialTheme.typography.bodySmall, color = Verdict.LIMIT.colour) }
+        a.dataWarnings.forEach { Gap(8.dp); Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
         if (a.verdict == Verdict.UNKNOWN) {
             Gap(12.dp)
@@ -169,7 +171,7 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
         SectionTitle("For you")
         if (concerns.isEmpty()) {
             Text("Tell us about allergies or conditions and we'll flag them here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onYou) { Text("Set up your profile") }
+            TextLink("Set up your profile", Modifier.padding(top = 4.dp), onClick = onYou)
         } else if (alerts.isEmpty()) {
             Text("Nothing on your list turned up. Still check the pack for allergens.")
         } else {
@@ -229,17 +231,18 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
         SectionTitle("Ingredients")
         if (product.ingredientsText.isBlank()) {
             Text("Not listed in the database.")
-            TextButton(onClick = onLabel) { Text("Add from the pack") }
+            TextLink("Add from the pack", Modifier.padding(top = 4.dp), onClick = onLabel)
         } else {
             var expanded by rememberSaveable(product.barcode) { mutableStateOf(false) }
-            val items = remember(product.ingredientsText) { Ingredients.split(product.ingredientsText) }
+            var overflowing by remember(product.ingredientsText) { mutableStateOf(false) }
             SelectionContainer {
                 Text(
                     product.ingredientsText, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { expanded = !expanded },
+                    onTextLayout = { if (!expanded) overflowing = it.hasVisualOverflow },
+                    modifier = Modifier.clickable(enabled = overflowing || expanded) { expanded = !expanded },
                 )
             }
-            if (items.size > 4) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show all") }
+            if (overflowing) TextLink(if (expanded) "Show less" else "Show all", Modifier.padding(top = 4.dp)) { expanded = !expanded }
             if (a.hiddenSugars.isNotEmpty()) Text("Sugar appears as: ${a.hiddenSugars.joinToString()}.", style = MaterialTheme.typography.titleSmall)
             val allergens = Ingredients.allergens(product)
             if (allergens.isNotEmpty()) { Gap(4.dp); Text("Allergens: ${allergens.joinToString()}.", style = MaterialTheme.typography.titleSmall) }
@@ -285,7 +288,7 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
         OutlinedButton(onClick = onLabel, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text(if (fromUser) "Edit my label" else "Something wrong? Read the label")
         }
-        if (fromUser) TextButton(onClick = { model.discardLabel(product.barcode) }) { Text("Remove my version") }
+        if (fromUser) TextLink("Remove my version", Modifier.padding(top = 8.dp)) { model.discardLabel(product.barcode) }
         Gap(32.dp)
     }
 }

@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -187,7 +188,10 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
                 .windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("asli", style = MaterialTheme.typography.headlineLarge, color = Cream, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("asli", style = MaterialTheme.typography.headlineLarge, color = Cream)
+                Text("Read the pack, not the ad.", style = MaterialTheme.typography.bodySmall, color = Cream.copy(alpha = 0.8f))
+            }
             if (camera?.cameraInfo?.hasFlashUnit() == true) {
                 IconAction(R.drawable.ic_torch, if (torch) "Turn torch off" else "Turn torch on", tint = if (torch) Color(0xFFFFD166) else Cream) {
                     torch = !torch
@@ -240,7 +244,7 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
 @Composable
 private fun ScanOption(icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), contentDescription = null)
