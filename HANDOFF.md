@@ -55,13 +55,18 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - Two adb installs exist (`D:\projects\platform-tools` and the SDK); same version.
 
 ## Not done
-- No on-device testing at all. No UI/instrumented tests.
-- Backend not deployed; submissions have no rate limit per user and there is no moderation UI.
+- No physical-phone pass yet (emulator only), and no instrumented/UI tests.
+- Backend not deployed (Dockerfile/fly.toml/README ready; needs hosting credentials). Rate limits are per IP, not per user; SQLite + in-memory limiter is single-process.
 - No release signing, crash reporting, privacy policy or Play listing.
 - No Hindi or regional languages; OCR reads Latin script only.
-- GS1 India (DataKart) and FSSAI data sources not integrated; access terms not verified.
+- GS1 India (DataKart) and FSSAI data sources not integrated; access terms not verified. Live camera scanning of a physical pack is untested.
 - Additive table is hand-curated from model knowledge with named sources; **a nutritionist or food-safety reviewer must verify it** before public release.
-- Editing a product via label scan drops total fat and carbohydrate values.
-- History re-scores on the main thread (move to `Dispatchers.Default`).
+- Thresholds remain provisional pending FSSAI notification.
 
 ## Status log
+### 2026-12-24 (session 2)
+- Backend v0.2.0 (`43aa842`): SQLite WAL cache with stale fallback during OFF outages, per-barcode fetch coalescing, 404 caching, community label submissions + moderation queue with `/admin` page and caps, sliding-window IP rate limits (`ASLI_TRUST_PROXY` opt-in), ETag/Cache-Control + security headers, `/v1/stats`, Dockerfile/fly.toml/README. `uv run pytest -q`: 29 passed.
+- Research notes in `docs/RESEARCH.md`: Indian/global competitors, data source licences/limits, FSSAI/Supreme Court status, architecture implications. Web search tool was unavailable (HTTP 402); only direct fetches of known URLs worked.
+- Core/catalogue fixes (`086a3d4`): `tools/build_catalog.py` now keeps categories; catalogue rebuilt (2,531 products, 2,340 with categories; 394 KB gzip). `Scoring.isDrink` rewritten to use specific drink tags/words, handle powders/preparations/syrups/concentrates, ignore generic parent tags, and fall back to names only when tags are unusable. Missing ingredients now count as missing data, so blank lists never score Good. Label edit keeps total fat and carbohydrate with cross-field validation; share payload sends them; history scoring runs on `Dispatchers.Default`. `:core:test`: 33 passed. Catalogue report: Limit 1489, Not enough data 495, Good 129, Okay 158, Avoid 157, Not rated 103; 0 Good without ingredients.
+- Emulator flow pass (Android 16, 1440×3120 @ 560 dpi): typed numbers (invalid check digit, found, real-but-empty OFF entry, not found, offline error + retry), photo barcode (Maggi), GS1 QR (Parle-G), marketing QR dialog, label OCR + manual edit + saturated>total fat error + share → admin approve → served as "Asli community (reviewed)", profile alerts (diabetes + milk allergy; score unchanged), history + compare, true offline lookup from bundled catalogue (airplane mode, backend off), text share sheet, camera denied, dark mode, 1.3× font scale.
+- On-screen fixes: `AsliTheme` now provides `LocalContentColor` (dark mode headings were black); warning hexagon reads "HIGH SAT FAT"; "1 teaspoons" grammar; trace values display "<0.1"; scan screen forces light status/nav icons on its dark background; camera-off prompt points to photo/typed number; scan option row fits at 1.3×; history has "Clear this list" with confirmation; label share shows sent toast; You copy covers missing ingredients.

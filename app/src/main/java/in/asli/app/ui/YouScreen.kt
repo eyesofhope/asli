@@ -43,7 +43,7 @@ fun YouScreen(model: AsliViewModel, onBack: () -> Unit) {
                 "Every product starts at 100. Points come off for sugar, saturated fat, sodium, energy density, trans fat, " +
                     "additives of concern and ultra-processing. Fibre and protein add a little back.\n\n" +
                     "Being high in sugar, fat or salt caps the score at 49; high in two or more caps it at 34.\n\n" +
-                    "If key numbers are missing we don't guess, and we never call such a product good.\n\n" +
+                    "If key numbers or the ingredient list are missing we don't guess, and we never call such a product good.\n\n" +
                     "No brand can pay to change a score."
             )
             SectionTitle("Where the limits come from")

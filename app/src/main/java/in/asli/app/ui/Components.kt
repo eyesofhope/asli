@@ -46,7 +46,12 @@ import `in`.asli.app.ui.theme.colour
 import `in`.asli.core.Assessment
 import `in`.asli.core.Verdict
 
-fun number(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(java.util.Locale.US, v)
+fun number(v: Double): String = when {
+    v % 1.0 == 0.0 -> v.toInt().toString()
+    // A trace amount shown as "0.0" reads like a claim that there is none.
+    v > 0.0 && v < 0.1 -> "<0.1"
+    else -> "%.1f".format(java.util.Locale.US, v)
+}
 
 @Composable
 fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {

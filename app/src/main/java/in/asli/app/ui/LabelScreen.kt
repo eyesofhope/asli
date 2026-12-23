@@ -228,6 +228,7 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                             source = "Your label scan",
                         )
                         val sent = model.saveLabel(product, share)
+                        if (sent == true) android.widget.Toast.makeText(context, "Sent to Asli for review.", android.widget.Toast.LENGTH_SHORT).show()
                         if (sent == false) android.widget.Toast.makeText(context, "Saved on your phone. Couldn't send it just now.", android.widget.Toast.LENGTH_LONG).show()
                         onSaved()
                     }

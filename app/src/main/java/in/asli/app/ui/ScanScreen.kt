@@ -3,7 +3,9 @@
 package `in`.asli.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -71,12 +73,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import `in`.asli.app.R
 import `in`.asli.app.scan.BarcodeReader
@@ -138,6 +142,26 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
     }
     LaunchedEffect(Unit) { if (!granted && !asked) permission.launch(Manifest.permission.CAMERA) }
 
+    // This screen is always dark (camera preview), even when the phone is in light mode.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val activity = generateSequence(view.context as Context?) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>().firstOrNull()
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        if (controller != null) {
+            val lightStatus = controller.isAppearanceLightStatusBars
+            val lightNav = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            onDispose {
+                controller.isAppearanceLightStatusBars = lightStatus
+                controller.isAppearanceLightNavigationBars = lightNav
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Night)) {
         if (granted) {
             CameraPreview(onCode = ::accept, onCamera = { camera = it })
@@ -176,16 +200,16 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                notice ?: "Point at the barcode on the pack",
+                notice ?: if (granted) "Point at the barcode on the pack" else "Use a photo or type the number instead",
                 style = MaterialTheme.typography.titleMedium, color = Cream, textAlign = TextAlign.Center,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Night.copy(alpha = 0.7f)).padding(horizontal = 16.dp, vertical = 8.dp),
             )
             Gap(14.dp)
             Surface(color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ScanOption(R.drawable.ic_keypad, "Type number") { typing = true }
-                    ScanOption(R.drawable.ic_image, "From photo") { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    ScanOption(R.drawable.ic_label, "Read label") { onLabel("own${System.currentTimeMillis()}") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ScanOption(R.drawable.ic_keypad, "Type number", Modifier.weight(1f)) { typing = true }
+                    ScanOption(R.drawable.ic_image, "From photo", Modifier.weight(1f)) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    ScanOption(R.drawable.ic_label, "Read label", Modifier.weight(1f)) { onLabel("own${System.currentTimeMillis()}") }
                 }
             }
         }
@@ -214,14 +238,14 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
 }
 
 @Composable
-private fun ScanOption(icon: Int, label: String, onClick: () -> Unit) {
+private fun ScanOption(icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), contentDescription = null)
         Gap(4.dp)
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 

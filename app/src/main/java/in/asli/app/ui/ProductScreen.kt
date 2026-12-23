@@ -152,7 +152,7 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
             Gap(16.dp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.highWarnings.forEach {
-                    WarningHexagon(when (it.name) { "SAT_FAT" -> "fat"; "SODIUM" -> "salt"; else -> "sugar" })
+                    WarningHexagon(when (it.name) { "SAT_FAT" -> "sat fat"; "SODIUM" -> "salt"; else -> "sugar" })
                 }
             }
         }
@@ -200,7 +200,9 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
             a.readings.forEach { NutrientRow(it) }
             a.sugarTeaspoonsPer100?.takeIf { it >= 0.5 }?.let {
                 Gap(4.dp)
-                Text("That sugar is about ${number(Math.round(it * 2) / 2.0)} teaspoons in every 100 ${if (a.isDrink) "ml" else "g"}.", style = MaterialTheme.typography.titleSmall)
+                val teaspoons = Math.round(it * 2) / 2.0
+                val spoon = if (teaspoons == 1.0) "teaspoon" else "teaspoons"
+                Text("That sugar is about ${number(teaspoons)} $spoon in every 100 ${if (a.isDrink) "ml" else "g"}.", style = MaterialTheme.typography.titleSmall)
             }
             val n = product.nutrients
             val extras = listOfNotNull(

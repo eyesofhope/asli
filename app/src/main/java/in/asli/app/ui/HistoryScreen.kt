@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ fun HistoryScreen(model: AsliViewModel, onBack: () -> Unit, onOpen: (String) -> 
     val history by model.history.collectAsStateWithLifecycle()
     var comparing by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopBar(if (comparing) "Pick two" else "Your scans", onBack) {
@@ -67,6 +69,23 @@ fun HistoryScreen(model: AsliViewModel, onBack: () -> Unit, onOpen: (String) -> 
                 }
                 Hairline()
             }
+            if (!comparing) {
+                item {
+                    TextButton(onClick = { confirmClear = true }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("Clear this list")
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear your scans?") },
+            text = { Text("Removes every scan from this list on this phone. Labels you've saved stay saved.") },
+            confirmButton = { TextButton(onClick = { confirmClear = false; model.clearHistory() }) { Text("Clear list") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Keep") } },
+        )
     }
 }
