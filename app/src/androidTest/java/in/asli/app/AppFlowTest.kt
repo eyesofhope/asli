@@ -123,6 +123,18 @@ class AppFlowTest {
     }
 
     @Test
+    fun aboutShowsVersionAndBundledFontLicences() {
+        waitForDescription("Your health profile")
+        compose.onNodeWithContentDescription("Your health profile").performClick()
+        waitForText("What should we watch for?")
+        waitForText("Asli ${BuildConfig.VERSION_NAME}", substring = true)
+        compose.onNodeWithText("Font licences").performScrollTo().performClick()
+        waitForText("SIL Open Font License", substring = true)
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Font licences").assertExists()
+    }
+
+    @Test
     fun historyClearAsksFirstAndRemovesScans() {
         lookupByNumber("8901719134845")
         waitForText("Parle-G Biscuit")

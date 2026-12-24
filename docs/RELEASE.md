@@ -93,9 +93,9 @@ configured it is also signed; without one the APK is left unsigned.
       submission, moderation and rate limits against the deployed URL.
 - [ ] **App:** build with `-PasliBackend=https://…`; bump version; run through the flows on a
       physical phone, including live camera scanning of barcodes and label OCR.
-- [ ] **Store listing:** upload `fastlane/metadata/android/en-US/` text, app icon, feature graphic
-      and at least two phone screenshots (light + dark, product result and scan screen). Suggested
-      listing text lives in `fastlane/metadata/android/en-US/`.
+- [ ] **Store listing:** upload `fastlane/metadata/android/en-US/` text (already drafted), app
+      icon, feature graphic and at least two phone screenshots (light + dark, product result and
+      scan screen).
 - [ ] **Play Console:** create the app (`in.asli.app`), complete content rating, target audience and
       ads ("no ads") declarations, and Data safety.
 - [ ] **Back up** the upload key, `keystore.properties` and `mapping.txt` securely outside the repo.
@@ -123,5 +123,7 @@ without checking the label-submission and barcode-lookup rows against the form's
 
 - Not medical advice; no diagnosis or treatment claims. Scores describe food composition.
 - "Asli community (reviewed)" labels should be kept clearly separate from Open Food Facts data.
-- Open Food Facts attribution (ODbL) belongs in the listing or an in-app "About" screen before
-  launch (the backend includes it in `/` and README; an in-app about screen is still to add).
+- Open Food Facts attribution (ODbL) is shown in the You screen ("Data"), the backend root and the
+  README; the two OFL font licence texts are bundled in `app/src/main/assets/licenses/` and
+  available under You → "Font licences". Keep both if the UI or assets are reworked, and mention
+  Open Food Facts in the store listing.

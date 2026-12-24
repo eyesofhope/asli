@@ -57,11 +57,10 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - Two adb installs exist (`D:\projects\platform-tools` and the SDK); same version.
 
 ## Not done
-- No physical-phone pass yet (emulator only). Live camera scanning of a physical pack is untested. Instrumented Compose tests exist (`app/src/androidTest/.../AppFlowTest.kt`, 5 flows) and pass on the emulator; they do not cover camera frames, OCR from a photo, or the share-to-admin flow.
+- No physical-phone pass yet (emulator only). Live camera scanning of a physical pack is untested. Instrumented Compose tests exist (`app/src/androidTest/.../AppFlowTest.kt`, 6 flows) and pass on the emulator; they do not cover camera frames, OCR from a photo, or the share-to-admin flow.
 - Backend not deployed (Dockerfile/fly.toml/README ready; needs hosting credentials). Rate limits are per IP, not per user; SQLite + in-memory limiter is single-process.
 - No real release signing key or Play Console account/upload; no crash reporting; no Play screenshots/feature graphic. Signing hook, R8 keep rule, `docs/RELEASE.md`, `README.md` and `fastlane` listing text are ready; only a debug-key-signed release has been verified on the emulator.
 - Privacy note in `docs/PRIVACY.md` is still a draft: needs owner/legal review, operator/entity, contact, host region, retention details and a public URL. Play Data safety answers in `docs/RELEASE.md` are suggestions to verify against the current form.
-- No in-app "About" screen with Open Food Facts attribution and licence text yet.
 - No Hindi or regional languages; OCR reads Latin script only.
 - GS1 India (DataKart) and FSSAI data sources not integrated; access terms not verified.
 - Additive table is hand-curated from model knowledge with named sources; **a nutritionist or food-safety reviewer must verify it** before public release.
@@ -85,3 +84,4 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - Docs: root `README.md` (layout, commands, data/licences); `docs/RELEASE.md` (signing, release checklist, Play Data safety suggestions, verified scope); `fastlane/metadata/android/en-US/{title,short_description,full_description}.txt` (checked against Play length limits).
 - Backend: `GZipMiddleware` (minimum 1024 bytes) — large product payloads return `Content-Encoding: gzip` with `Vary: Accept-Encoding`, ETag/304 still works, small `/health` untouched. `uv run pytest -q`: 30 passed.
 - Core: 5 new `LabelParserTest` cases (ingredient boundaries at Contains/Allergen/FSSAI, kJ→kcal, salt mg/g→sodium + sodium g/header-unit, Saturated/Trans Fatty Acids + carbohydrates/protein/fibre rows, sodium-bearing additive names ignored). `:core:test`: 38 passed, 0 failures.
+- Licensing/About: bundled both OFL font licence texts in `app/src/main/assets/licenses/`; added an "About" section on the You screen (version from `BuildConfig.VERSION_NAME`, "no account, no ads, no analytics" note) and a "Font licences" dialog reading the bundled texts. Added instrumented test `aboutShowsVersionAndBundledFontLicences`; `:app:connectedDebugAndroidTest`: 6 passed, 0 failures. Screens checked on the emulator (light mode, About section + licence dialog).
