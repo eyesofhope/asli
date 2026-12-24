@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -166,13 +167,13 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
             status?.let { Gap(8.dp); Text(it, style = MaterialTheme.typography.titleSmall) }
 
             SectionTitle("Check the details")
-            OutlinedTextField(name, { name = it.take(120) }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(brand, { brand = it.take(80) }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, { name = it.take(120) }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("label-name"))
+            OutlinedTextField(brand, { brand = it.take(80) }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("label-brand"))
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("This is a drink", Modifier.weight(1f))
                 Switch(drink, { drink = it })
             }
-            OutlinedTextField(ingredients, { ingredients = it.take(3000) }, label = { Text("Ingredients, as printed") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(ingredients, { ingredients = it.take(3000) }, label = { Text("Ingredients, as printed") }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("label-ingredients"))
 
             SectionTitle("Numbers", if (drink) "per 100 ml" else "per 100 g")
             Text("Use the per-100 column, not per serving. Leave blank if the pack doesn't say.", style = MaterialTheme.typography.bodySmall)
@@ -185,7 +186,7 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                             onValueChange = { new -> values = values.toMutableList().also { it[f.ordinal] = new.take(8) } },
                             label = { Text(f.label) }, singleLine = true, isError = f.ordinal in invalid,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag("label-${f.name.lowercase()}"),
                         )
                     }
                     if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
@@ -217,8 +218,8 @@ fun LabelScreen(model: AsliViewModel, barcode: String, onBack: () -> Unit, onSav
                             categories = old?.categories.orEmpty().filterNot { !drink && it == "en:beverages" }
                                 .let { if (drink && (old == null || !Scoring.isDrink(old))) it + "en:beverages" else it },
                             ingredientsText = ingredients.trim(),
-                            additiveCodes = if (edited) Additives.extractCodes(ingredients) else old?.additiveCodes.orEmpty(),
-                            allergens = if (edited) emptyList() else old?.allergens.orEmpty(),
+                            additiveCodes = if (edited) Additives.extractCodes(ingredients) else old.additiveCodes,
+                            allergens = if (edited) emptyList() else old.allergens,
                             nutrients = old_n.copy(
                                 energyKcal = v(Field.ENERGY), sugarG = v(Field.SUGAR), satFatG = v(Field.SAT_FAT), sodiumMg = v(Field.SODIUM),
                                 totalFatG = v(Field.TOTAL_FAT), transFatG = v(Field.TRANS_FAT), carbsG = v(Field.CARBS),

@@ -28,10 +28,12 @@ export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"
 ./gradlew :core:test :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleDebug -PasliBackend=    # phone build without a backend (queries Open Food Facts directly)
 ./gradlew :app:assembleDebug -PasliBackend=https://your.host
+./gradlew :app:connectedDebugAndroidTest      # needs emulator/device; no backend needed
+./gradlew :app:assembleRelease -PasliBackend=https://your.host   # signed when keystore config/env set; see docs/RELEASE.md
 (cd backend && uv run pytest -q)
 (cd backend && ASLI_ADMIN_TOKEN=... uv run uvicorn main:app --port 8000)
 ```
-Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowed for that host only).
+Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowed for that host only). Release default backend is empty (direct OFF, label sharing hidden). Signing, R8 notes, pre-release checklist and Play Console notes are in `docs/RELEASE.md`; project overview in `README.md`; listing text in `fastlane/metadata/android/en-US/`.
 
 ## Design decisions (keep unless the owner says otherwise)
 - Scoring is deterministic and on-device, starts at 100, shows every deduction. No LLM decides health.
@@ -55,11 +57,13 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - Two adb installs exist (`D:\projects\platform-tools` and the SDK); same version.
 
 ## Not done
-- No physical-phone pass yet (emulator only), and no instrumented/UI tests.
+- No physical-phone pass yet (emulator only). Live camera scanning of a physical pack is untested. Instrumented Compose tests exist (`app/src/androidTest/.../AppFlowTest.kt`, 5 flows) and pass on the emulator; they do not cover camera frames, OCR from a photo, or the share-to-admin flow.
 - Backend not deployed (Dockerfile/fly.toml/README ready; needs hosting credentials). Rate limits are per IP, not per user; SQLite + in-memory limiter is single-process.
-- No release signing, crash reporting or Play listing. Draft privacy note in `docs/PRIVACY.md` matches current code but needs owner/legal review, contact + host details, and a public URL; cloud backup is now off (`allowBackup="false"`) so local history/profile/labels stay on the phone.
+- No real release signing key or Play Console account/upload; no crash reporting; no Play screenshots/feature graphic. Signing hook, R8 keep rule, `docs/RELEASE.md`, `README.md` and `fastlane` listing text are ready; only a debug-key-signed release has been verified on the emulator.
+- Privacy note in `docs/PRIVACY.md` is still a draft: needs owner/legal review, operator/entity, contact, host region, retention details and a public URL. Play Data safety answers in `docs/RELEASE.md` are suggestions to verify against the current form.
+- No in-app "About" screen with Open Food Facts attribution and licence text yet.
 - No Hindi or regional languages; OCR reads Latin script only.
-- GS1 India (DataKart) and FSSAI data sources not integrated; access terms not verified. Live camera scanning of a physical pack is untested.
+- GS1 India (DataKart) and FSSAI data sources not integrated; access terms not verified.
 - Additive table is hand-curated from model knowledge with named sources; **a nutritionist or food-safety reviewer must verify it** before public release.
 - Thresholds remain provisional pending FSSAI notification.
 
@@ -72,3 +76,12 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - On-screen fixes: `AsliTheme` now provides `LocalContentColor` (dark mode headings were black); warning hexagon reads "HIGH SAT FAT"; "1 teaspoons" grammar; trace values display "<0.1"; scan screen forces light status/nav icons on its dark background; camera-off prompt points to photo/typed number; scan option row fits at 1.3×; history has "Clear this list" with confirmation; label share shows sent toast; You copy covers missing ingredients.
 - Privacy/release prep: `android:allowBackup="false"` (local scan history, health concerns and saved labels no longer eligible for cloud backup); added `docs/PRIVACY.md` describing actual data flows (on-device ML Kit, lookups to backend/OFF, optional label submission, no analytics) with `TODO` placeholders for owner/legal.
 - Design polish pass (`c924f77`): shared `TextLink` (48 dp touch target, flush with body margin) and `ClearHistoryDialog` in Components; "Clear scan history" on both History footer and You (hidden when no history; confirms first; saved labels kept; verified clearing empties the list and hides the You link while approved label stays); product pack-photo falls back gracefully if the image fails; ingredient "Show all" only appears when the text actually overflows; data warnings use error colour; compare basis says "Per 100 g", "Per 100 ml" or both depending on the pair; scan header tagline "Read the pack, not the ad."; dark-mode check of typed-number sheet and label form; marketing-QR dialog re-checked; backend suite (29) and core suite (33) still green.
+
+### 2026-12-24 (session 3)
+- Privacy prep committed in `47808b6`: `android:allowBackup="false"` + draft `docs/PRIVACY.md`.
+- Instrumented Compose UI tests added (`app/src/androidTest/java/in/asli/app/AppFlowTest.kt`, 5 tests; `./gradlew :app:connectedDebugAndroidTest` BUILD SUCCESSFUL on emulator API 36, 5 passed): typed catalogue lookup for Parle-G scores 34 with high sugar/sat-fat warnings; invalid barcode shows error and keeps Look up disabled; Diabetes concern shows an alert without changing the score (toggled off afterwards); manual label entry saves and removes using new `label-*` testTags; history clear dialog Keep/Clear. Uses `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` with `GrantPermissionRule`.
+- Real bug found by the tests: `CameraPreview` unbound camera/ML Kit analyser off the main thread in `finally`, throwing `IllegalStateException: Not in main thread` under test. Now unbinds inside `withContext(Dispatchers.Main.immediate)`. Still needs a live physical-phone camera check.
+- Release path: optional release signing reading git-ignored `keystore.properties` or `ASLI_KEYSTORE`/`ASLI_KEYSTORE_PASSWORD`/`ASLI_KEY_ALIAS`/`ASLI_KEY_PASSWORD`; version 0.2.0 (code 2); `testOptions.animationsDisabled` + androidTest deps. First R8-minified release crashed on the scan screen (`BarcodeScanning.getClient` → NPE) because R8 shrank ML Kit's component registrars; `app/proguard-rules.pro` now keeps `com.google.firebase.components.ComponentRegistrar` constructors and `getComponents()`. Rebuilt, signed with the local debug keystore, `apksigner verify` passed (v2, 1 signer), installed on the emulator and verified the typed Parle-G lookup returns score 34. Real upload key/Play upload still to do.
+- Docs: root `README.md` (layout, commands, data/licences); `docs/RELEASE.md` (signing, release checklist, Play Data safety suggestions, verified scope); `fastlane/metadata/android/en-US/{title,short_description,full_description}.txt` (checked against Play length limits).
+- Backend: `GZipMiddleware` (minimum 1024 bytes) — large product payloads return `Content-Encoding: gzip` with `Vary: Accept-Encoding`, ETag/304 still works, small `/health` untouched. `uv run pytest -q`: 30 passed.
+- Core: 5 new `LabelParserTest` cases (ingredient boundaries at Contains/Allergen/FSSAI, kJ→kcal, salt mg/g→sodium + sodium g/header-unit, Saturated/Trans Fatty Acids + carbohydrates/protein/fibre rows, sodium-bearing additive names ignored). `:core:test`: 38 passed, 0 failures.

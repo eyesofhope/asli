@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+// Release signing: keystore.properties (git-ignored) or ASLI_KEYSTORE / ASLI_KEYSTORE_PASSWORD /
+// ASLI_KEY_ALIAS / ASLI_KEY_PASSWORD. Without them the release build stays unsigned.
+val keystoreProps = Properties()
+val keystoreFile = rootProject.file("keystore.properties")
+if (keystoreFile.exists()) keystoreFile.inputStream().use { keystoreProps.load(it) }
+fun secret(key: String, env: String): String? =
+    keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "in.asli.app"
@@ -14,9 +24,23 @@ android {
         applicationId = "in.asli.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    val releaseStore = secret("storeFile", "ASLI_KEYSTORE")
+    if (releaseStore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file(releaseStore).let { if (it.exists()) it else file(releaseStore) }
+                storePassword = secret("storePassword", "ASLI_KEYSTORE_PASSWORD")
+                keyAlias = secret("keyAlias", "ASLI_KEY_ALIAS")
+                keyPassword = secret("keyPassword", "ASLI_KEY_PASSWORD")
+            }
+        }
+    }
+    testOptions {
+        animationsDisabled = true
     }
     buildTypes {
         debug {
@@ -26,7 +50,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "BACKEND_URL", "\"${providers.gradleProperty("asliBackend").getOrElse("")}\"")
         }
     }
@@ -64,4 +89,10 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

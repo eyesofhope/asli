@@ -1,0 +1,30 @@
+Read the pack, not the ad.
+
+Asli is a food-label scanner made for Indian shoppers. Point your camera at a pack's barcode or QR code and see what is actually inside: sugar, saturated fat, sodium, additives, allergens and claims, judged on the ingredients and nutrition table rather than front-of-pack marketing.
+
+WHAT YOU GET
+
+- A clear verdict: Good, Okay sometimes, Limit, Avoid, Not enough data, or Cooking ingredient for salt, sugar and oil.
+- A score out of 100 that starts at 100 and shows every deduction, so you can see exactly why a product was marked down.
+- High sugar, saturated fat and sodium called out with plain warning labels.
+- Additive checks: which INS/E numbers are in the pack and what is known about them.
+- "Name vs label" checks: for example, a product whose name says atta while maida is first on the ingredient list.
+- Personal alerts: tick concerns such as diabetes, high blood pressure, milk allergy, Jain or vegan, and products are flagged for you. Your concerns stay on your phone and never change a product's score.
+- Better alternatives from the same category, and a side-by-side compare screen.
+- Scan history on your phone so you can revisit products.
+
+WHEN A PRODUCT IS MISSING
+
+Asli ships with a bundled offline catalogue of about 2,500 popular products sold in India, so many scans work without any network. If a barcode is not in the catalogue or on Open Food Facts, read the label with the camera or type the numbers yourself. The label parser reads the nutrition table and ingredient list on-device, and you can correct anything before it is scored.
+
+PRIVACY AND INDEPENDENCE
+
+- No account, no sign-in, no ads, no analytics and no crash-reporting SDK.
+- No brand can pay to change a score.
+- Your health concerns, scan history and saved labels stay in app-private storage, and cloud backup is disabled.
+- Camera pictures are read on your phone and are not uploaded.
+- Product lookups send the barcode to a lookup service and Open Food Facts; you can optionally share a label you entered for human review so it can help other users.
+
+DATA AND LIMITS
+
+Product data comes from Open Food Facts (open database, ODbL licence) and reviewed Asli community labels. Scores are Asli's own and are not medical advice. Front-of-pack thresholds are provisional while Indian food-safety limits are being finalised.

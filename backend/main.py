@@ -31,6 +31,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -69,6 +70,8 @@ log = logging.getLogger("asli")
 logging.basicConfig(level=os.environ.get("ASLI_LOG_LEVEL", "INFO").upper())
 
 app = FastAPI(title="Asli API", version=VERSION, docs_url="/docs", redoc_url=None)
+# Product payloads with long ingredient lists compress well; tiny replies stay untouched.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 # --------------------------------------------------------------------------- db

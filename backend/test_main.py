@@ -141,6 +141,20 @@ def test_etag_allows_304(client, monkeypatch):
     assert second.content == b""
 
 
+def test_large_product_payload_is_gzipped(client, monkeypatch):
+    name = ("Namkeen " * 300).strip()
+    fake_off(monkeypatch, payload={"product": {"product_name": name, "ingredients_text": "gram flour, " * 200}})
+    r = client.get(f"/v1/products/{CODE}")
+    assert r.status_code == 200
+    assert r.headers.get("content-encoding") == "gzip"
+    assert "accept-encoding" in r.headers.get("vary", "").lower()
+    assert r.json()["product"]["product_name"] == name
+    # A conditional request still revalidates against the same ETag.
+    again = client.get(f"/v1/products/{CODE}", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304
+    assert client.get("/health").headers.get("content-encoding") is None
+
+
 def test_lookup_rate_limit_per_ip(client, monkeypatch):
     monkeypatch.setenv("ASLI_TRUST_PROXY", "1")
     monkeypatch.setenv("ASLI_LOOKUP_PER_MIN", "2")

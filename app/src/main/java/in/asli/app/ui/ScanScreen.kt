@@ -88,8 +88,10 @@ import `in`.asli.app.scan.BarcodeReader
 import `in`.asli.core.Barcode
 import `in`.asli.core.ScanResult
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Night = Color(0xFF0E0E0C)
 private val Cream = Color(0xFFF6F3EC)
@@ -146,7 +148,7 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
     // This screen is always dark (camera preview), even when the phone is in light mode.
     val view = LocalView.current
     DisposableEffect(view) {
-        val activity = generateSequence(view.context as Context?) { (it as? ContextWrapper)?.baseContext }
+        val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>().firstOrNull()
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         if (controller != null) {
@@ -286,8 +288,11 @@ private fun CameraPreview(onCode: (String) -> Unit, onCamera: (Camera?) -> Unit)
         } catch (e: Exception) {
             android.util.Log.e("Asli", "Camera could not start", e)
         } finally {
-            provider?.unbindAll()
-            onCamera(null)
+            // CameraX requires unbinding on the main thread, even if this coroutine was cancelled elsewhere.
+            withContext(Dispatchers.Main.immediate) {
+                provider?.unbindAll()
+                onCamera(null)
+            }
             reader.close()
             executor.shutdown()
         }

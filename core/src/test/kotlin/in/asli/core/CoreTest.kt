@@ -234,4 +234,61 @@ class LabelParserTest {
         val text = "INGREDIENTS: Wheat flour, Sugar,\nPalm oil, Salt.\nNUTRITION INFORMATION\nEnergy 450"
         assertEquals("Wheat flour, Sugar, Palm oil, Salt", LabelParser.ingredients(text))
     }
+
+    @Test fun stopsIngredientsAtAllergenOrFssaiLines() {
+        assertEquals(
+            "Wheat flour, sugar, palm oil",
+            LabelParser.ingredients("Ingredients: Wheat flour, sugar, palm oil. Contains wheat, milk. FSSAI Lic No. 123"),
+        )
+        assertEquals(
+            "Rice, water, salt",
+            LabelParser.ingredients("INGREDIENTS - Rice, water, salt\nAllergen: sesame"),
+        )
+        assertEquals(
+            "Rice, water",
+            LabelParser.ingredients("Ingredients:\nRice, water.\nFSSAI Lic. No. 10012345678901"),
+        )
+    }
+
+    @Test fun convertsEnergyFromKilojoules() {
+        val n = LabelParser.nutrients(listOf("Energy 2000 kJ"))
+        assertEquals(2000.0 / 4.184, n.energyKcal!!, 0.01)
+        assertEquals(478.0, n.energyKcal!!, 0.05)
+    }
+
+    @Test fun convertsSaltMilligramsAndGramsToSodium() {
+        assertEquals(314.72, LabelParser.nutrients(listOf("Salt 800 mg")).sodiumMg!!, 0.01)
+        assertEquals(786.8, LabelParser.nutrients(listOf("Salt 2 g")).sodiumMg!!, 0.01)
+        assertEquals(1200.0, LabelParser.nutrients(listOf("Sodium 1.2 g")).sodiumMg!!, 0.01)
+        assertEquals(320.0, LabelParser.nutrients(listOf("Sodium (mg) 320")).sodiumMg!!, 0.01)
+    }
+
+    @Test fun readsFattyAcidCarbsProteinAndFibreRows() {
+        val n = LabelParser.nutrients(
+            listOf(
+                "Saturated Fatty Acids (g) 5.2",
+                "Trans Fatty Acids 0.2 g",
+                "Carbohydrates 62.4 g",
+                "Protein 7.2 g",
+                "Dietary Fibre 3 g",
+            ),
+        )
+        assertEquals(5.2, n.satFatG!!, 0.01)
+        assertEquals(0.2, n.transFatG!!, 0.01)
+        assertEquals(62.4, n.carbsG!!, 0.01)
+        assertEquals(7.2, n.proteinG!!, 0.01)
+        assertEquals(3.0, n.fibreG!!, 0.01)
+    }
+
+    @Test fun ignoresAdditiveNamesContainingSodium() {
+        val n = LabelParser.nutrients(
+            listOf(
+                "Sodium benzoate (INS 211) 0.1 g",
+                "Sodium 410 mg",
+                "Ingredients: Wheat flour, salt, sodium bicarbonate",
+            ),
+        )
+        assertEquals(410.0, n.sodiumMg!!, 0.01)
+        assertNull(n.sugarG)
+    }
 }
