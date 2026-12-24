@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -43,7 +44,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,7 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import `in`.asli.app.AsliViewModel
 import `in`.asli.app.ProductUi
 import `in`.asli.app.R
@@ -61,8 +60,10 @@ import `in`.asli.core.Additive
 import `in`.asli.core.Ingredients
 import `in`.asli.core.Level
 import `in`.asli.core.NutrientReading
+import `in`.asli.core.Product
 import `in`.asli.core.Profile
 import `in`.asli.core.Risk
+import `in`.asli.core.Shop
 import `in`.asli.core.Verdict
 
 @Composable
@@ -130,24 +131,23 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
     val (product, a, fromUser, alternatives) = state
     val concerns by model.concerns.collectAsStateWithLifecycle()
     val alerts = remember(product, a, concerns) { Profile.alerts(product, a, concerns) }
-    var imageFailed by remember(product.barcode) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(product.name, style = MaterialTheme.typography.headlineLarge)
-                val meta = listOf(product.brand, product.quantity).filter { it.isNotBlank() }.joinToString("  ·  ")
+                val meta = listOf(displayBrand(product.brand), displayQuantity(product.quantity)).filter { it.isNotBlank() }.joinToString("  ·  ")
                 if (meta.isNotEmpty()) Text(meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            product.imageUrl?.takeIf { !imageFailed }?.let {
-                AsyncImage(
-                    model = it, contentDescription = "Pack photo", contentScale = ContentScale.Fit,
-                    onError = { imageFailed = true },
-                    modifier = Modifier.padding(start = 12.dp).size(88.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(4.dp),
-                )
-            }
+            PackPhoto(
+                imageUrl = product.imageUrl,
+                name = product.name,
+                modifier = Modifier.padding(start = 12.dp).size(88.dp),
+                padding = 4.dp,
+                fallbackSize = 44.dp,
+            )
         }
-        Gap(16.dp)
+        SectionTitle("Health overview")
         VerdictBlock(state)
 
         if (a.highWarnings.isNotEmpty()) {
@@ -223,6 +223,15 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
             }
         }
 
+        SectionTitle("Product overview")
+        OverviewRow("Brand", displayBrand(product.brand).ifBlank { "Not listed" })
+        OverviewRow("Pack size", displayQuantity(product.quantity).ifBlank { "Not listed" })
+        OverviewRow("Shelf", shelfLine(product))
+        OverviewRow("Processing", novaLine(product.novaGroup))
+        if (product.categories.isNotEmpty()) {
+            OverviewRow("Listed as", product.categories.takeLast(3).joinToString(", ") { it.substringAfter(':').replace('-', ' ') })
+        }
+
         SectionTitle("Additives", if (a.additives.isEmpty()) null else "tap for why")
         if (a.additives.isEmpty()) {
             Text(if (product.ingredientsText.isBlank()) "No ingredient list, so we can't check." else "None found in the listed ingredients.")
@@ -291,6 +300,29 @@ private fun ProductBody(model: AsliViewModel, state: ProductUi.Ready, onOpen: (S
         if (fromUser) TextLink("Remove my version", Modifier.padding(top = 8.dp)) { model.discardLabel(product.barcode) }
         Gap(32.dp)
     }
+}
+
+private fun shelfLine(p: Product): String =
+    Shop.shelf(p)?.label
+        ?: p.categories.lastOrNull()?.substringAfter(':')?.replace('-', ' ')
+            ?.replaceFirstChar { it.titlecase() }?.takeIf { it.isNotBlank() }
+        ?: "Not listed"
+
+private fun novaLine(nova: Int?): String = when (nova) {
+    1 -> "NOVA 1 · Unprocessed or minimally processed"
+    2 -> "NOVA 2 · Processed culinary ingredient"
+    3 -> "NOVA 3 · Processed"
+    4 -> "NOVA 4 · Ultra-processed"
+    else -> "Not listed"
+}
+
+@Composable
+private fun OverviewRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(104.dp))
+        Text(value, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+    }
+    Hairline()
 }
 
 @Composable

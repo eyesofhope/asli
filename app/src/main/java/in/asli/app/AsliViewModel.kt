@@ -8,13 +8,23 @@ import `in`.asli.core.Alternative
 import `in`.asli.core.Alternatives
 import `in`.asli.core.Assessment
 import `in`.asli.core.Concern
+import `in`.asli.core.PersonalAlert
 import `in`.asli.core.Product
+import `in`.asli.core.Profile
 import `in`.asli.core.Scoring
+import `in`.asli.core.Shelf
+import `in`.asli.core.Shop
+import `in`.asli.core.Verdict
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -23,6 +33,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class Scored(val product: Product, val assessment: Assessment)
+
+/** One pack on the shop shelves, with the personal flags for the current profile. */
+data class ShopItem(
+    val product: Product,
+    val assessment: Assessment,
+    val shelf: Shelf?,
+    val alerts: List<PersonalAlert>,
+)
+
+data class ShopState(
+    val loading: Boolean = true,
+    val items: List<ShopItem> = emptyList(),
+    val harmful: List<ShopItem> = emptyList(),
+    val good: List<ShopItem> = emptyList(),
+    val personal: List<ShopItem> = emptyList(),
+    val flaggedCount: Int = 0,
+)
 
 sealed interface ProductUi {
     data object Loading : ProductUi
@@ -51,9 +78,96 @@ class AsliViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Catalogue work that does not depend on the profile: scored packs and the two storefront rails. */
+    private data class Base(
+        val loading: Boolean = true,
+        val scored: List<Scored> = emptyList(),
+        val harmful: List<Scored> = emptyList(),
+        val good: List<Scored> = emptyList(),
+    )
+
+    private val base = MutableStateFlow(Base())
+    val shop: StateFlow<ShopState> = combine(base, repo.concerns) { b, concerns ->
+        if (b.loading) ShopState()
+        else {
+            val items = b.scored.map { s ->
+                ShopItem(
+                    product = s.product,
+                    assessment = s.assessment,
+                    shelf = Shop.shelf(s.product),
+                    alerts = Profile.alerts(s.product, s.assessment, concerns),
+                )
+            }
+            val byCode = items.associateBy { it.product.barcode }
+            val flagged = items.filter { it.alerts.isNotEmpty() }
+            val flaggedByCode = flagged.associateBy { it.product.barcode }
+            val personal = if (concerns.isEmpty()) emptyList() else Shop.pick(
+                flagged.map { Alternative(it.product, it.assessment) }.sortedWith(
+                    compareBy<Alternative>(
+                        { personalRank(it.assessment.verdict) },
+                        { it.assessment.score ?: Int.MAX_VALUE },
+                        { if (it.product.imageUrl == null) 1 else 0 },
+                        { it.product.name.lowercase() },
+                        { it.product.barcode },
+                    )
+                ),
+                10,
+            ).mapNotNull { flaggedByCode[it.product.barcode] }
+            ShopState(
+                loading = false,
+                items = items,
+                harmful = b.harmful.mapNotNull { byCode[it.product.barcode] },
+                good = b.good.mapNotNull { byCode[it.product.barcode] },
+                personal = personal,
+                flaggedCount = flagged.size,
+            )
+        }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ShopState())
+
     init {
-        // Parse the bundled catalogue before the first scan needs it.
-        viewModelScope.launch { repo.catalogue() }
+        // Parse and score the bundled catalogue in one pass, off the main thread.
+        viewModelScope.launch {
+            val all = repo.catalogue().values
+            val prepared = withContext(Dispatchers.Default) {
+                val listed = all.asSequence().filter(Shop::listed).toList()
+                // Score in small chunks across the worker pool, then put the best packs first.
+                val scoredItems = coroutineScope {
+                    listed.chunked(128).map { chunk ->
+                        async { chunk.map { Scored(it, Scoring.assess(it)) } }
+                    }.awaitAll().flatten()
+                }
+                val sorted = scoredItems.sortedWith(
+                    compareBy<Scored>(
+                        { Shop.shelfRank(it.assessment.verdict) },
+                        { -(it.assessment.score ?: -1) },
+                        { if (it.product.imageUrl == null) 1 else 0 },
+                        { if (it.product.brand.isBlank()) 1 else 0 },
+                        { it.product.name.lowercase() },
+                        { it.product.barcode },
+                    )
+                )
+                val deduped = Shop.dedupeBy(sorted, Scored::product)
+                val byCode = deduped.associateBy { it.product.barcode }
+                val alternatives = deduped.map { Alternative(it.product, it.assessment) }
+                Base(
+                    loading = false,
+                    scored = deduped,
+                    harmful = Shop.harmful(alternatives).mapNotNull { byCode[it.product.barcode] },
+                    good = Shop.goodPicks(alternatives).mapNotNull { byCode[it.product.barcode] },
+                )
+            }
+            base.value = prepared
+        }
+    }
+
+    private fun personalRank(v: Verdict): Int = when (v) {
+        Verdict.AVOID -> 0
+        Verdict.LIMIT -> 1
+        Verdict.UNKNOWN -> 2
+        Verdict.OKAY -> 3
+        Verdict.GOOD -> 4
+        Verdict.NOT_RATED -> 5
     }
 
     fun load(barcode: String) {

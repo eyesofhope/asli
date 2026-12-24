@@ -22,13 +22,17 @@ object Profile {
     private val notJain = Regex("""(?i)\b(onions?|garlic|potato(es)?|carrot|beetroot|radish|honey)\b""")
     private val caffeine = Regex("""(?i)\b(caffeine|guarana|coffee)\b""")
 
+    private val allergenConcerns = setOf(Concern.GLUTEN, Concern.MILK, Concern.NUTS, Concern.SOY)
+    private val colourCodes = setOf("102", "104", "110", "122", "124", "129")
+
     fun alerts(product: Product, a: Assessment, concerns: Set<Concern>): List<PersonalAlert> {
+        if (concerns.isEmpty()) return emptyList()
         val text = product.ingredientsText
-        val allergens = Ingredients.allergens(product)
-        val codes = a.additives.map { it.code }.toSet()
+        // Allergen scanning is the costly part, so only do it when an allergy concern is set.
+        val allergens by lazy { if (concerns.any { it in allergenConcerns }) Ingredients.allergens(product) else emptySet() }
+        val codes by lazy { a.additives.map { it.code }.toSet() }
+        val sweeteners by lazy { a.additives.filter { it.role == "Sweetener" } }
         fun level(n: Nutrient) = a.readings.firstOrNull { it.nutrient == n }?.level
-        val colours = codes.intersect(setOf("102", "104", "110", "122", "124", "129"))
-        val sweeteners = a.additives.filter { it.role == "Sweetener" }
         val out = mutableListOf<PersonalAlert>()
         fun add(c: Concern, m: String) { out += PersonalAlert(c, m) }
 
@@ -40,7 +44,7 @@ object Profile {
             Concern.BLOOD_PRESSURE -> if (level(Nutrient.SODIUM).let { it != null && it != Level.LOW }) add(c, "Sodium adds up quickly with this.")
             Concern.HEART -> if (level(Nutrient.SAT_FAT) == Level.HIGH || (product.nutrients.transFatG ?: 0.0) > 0.2) add(c, "High in saturated or trans fat.")
             Concern.CHILD -> {
-                if (colours.isNotEmpty()) add(c, "Has colours that carry a child-attention warning in the EU.")
+                if (codes.intersect(colourCodes).isNotEmpty()) add(c, "Has colours that carry a child-attention warning in the EU.")
                 if (caffeine.containsMatchIn(text)) add(c, "Contains caffeine.")
                 if (sweeteners.isNotEmpty()) add(c, "Uses artificial or intense sweeteners.")
                 if (level(Nutrient.SUGAR) == Level.HIGH) add(c, "A lot of sugar for a child.")

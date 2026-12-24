@@ -6,6 +6,11 @@ the ingredients and nutrition table, not the front-of-pack advertising.
 
 - **Deterministic, on-device scoring.** Starts at 100 and shows every deduction. No LLM decides
   whether a food is healthy, and no brand can pay to change a score.
+- **A storefront home, not a camera screen.** Search or browse ~2,200 real Indian packs across
+  eleven shelves, each card showing its grade and high sugar / saturated fat / salt flags, with
+  "Harmful to watch" and "Good picks" rails scored on the phone. Every product opens to a health
+  overview (verdict, warning hexagons, nutrients, personal alerts) and a product overview (brand,
+  pack size, shelf, NOVA processing, ingredients, additives).
 - **Works when a product is missing.** A bundled offline catalogue of ~2,500 popular Indian
   products answers scans with no network at all; when the barcode is unknown, read the label with
   the camera or type the numbers and get the same score.
@@ -23,8 +28,8 @@ final limits (see [HANDOFF.md](HANDOFF.md) and [docs/RESEARCH.md](docs/RESEARCH.
 
 | Path | What |
 |---|---|
-| `core/` | Pure Kotlin: GTIN/GS1 Digital Link parsing, INS additive table, scoring, claim checks, allergen/diet alerts, OCR label parser, Open Food Facts JSON, alternatives. Unit tests in `core/src/test`. |
-| `app/` | Kotlin + Jetpack Compose: CameraX, bundled ML Kit barcode + text recognition, Room, DataStore, OkHttp, Coil. Screens in `app/src/main/java/in/asli/app/ui/`. Instrumented Compose tests in `app/src/androidTest/`. |
+| `core/` | Pure Kotlin: GTIN/GS1 Digital Link parsing, INS additive table, scoring, claim checks, allergen/diet alerts, OCR label parser, Open Food Facts JSON, alternatives, storefront shelves/search (`Shop.kt`). Unit tests in `core/src/test`. |
+| `app/` | Kotlin + Jetpack Compose: CameraX, bundled ML Kit barcode + text recognition, Room, DataStore, OkHttp, Coil. Screens in `app/src/main/java/in/asli/app/ui/` (Home, Scan, Product, Label, History, Compare, You). Instrumented Compose tests in `app/src/androidTest/`. |
 | `app/src/main/assets/catalog.bin` | Offline snapshot of popular Indian products (gzip JSON, derived from Open Food Facts, ODbL). |
 | `backend/` | FastAPI + SQLite: a caching, rate-limited lookup service in front of Open Food Facts plus a moderated community-label queue with an `/admin` page. |
 | `tools/` | `build_catalog.py` (refresh the offline snapshot), `make_fixtures.py` + `fixtures/` (test barcodes, QR codes and label photos). |

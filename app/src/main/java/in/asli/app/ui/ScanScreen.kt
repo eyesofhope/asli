@@ -100,7 +100,7 @@ fun hasCamera(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory: () -> Unit, onYou: () -> Unit) {
+fun ScanScreen(onBack: () -> Unit, onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory: () -> Unit, onYou: () -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -187,10 +187,11 @@ fun ScanScreen(onProduct: (String) -> Unit, onLabel: (String) -> Unit, onHistory
 
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Night.copy(alpha = 0.55f))
-                .windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            IconAction(R.drawable.ic_back, "Back", tint = Cream, onClick = onBack)
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("asli", style = MaterialTheme.typography.headlineLarge, color = Cream)
                 Text("Read the pack, not the ad.", style = MaterialTheme.typography.bodySmall, color = Cream.copy(alpha = 0.8f))
             }

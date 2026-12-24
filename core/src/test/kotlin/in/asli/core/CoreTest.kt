@@ -93,6 +93,12 @@ class ScoringTest {
         assertTrue(Scoring.isDrink(product("Almond milk", categories = listOf("en:plant-based-foods-and-beverages", "en:plant-based-milks"))))
         assertTrue(!Scoring.isDrink(product("Instant noodles", categories = listOf("en:plant-based-foods-and-beverages", "en:instant-noodles"))))
         assertTrue(!Scoring.isDrink(product("Cola syrup", categories = listOf("en:syrups", "en:colas"))))
+        // Ready juices and sparkling drinks often carry the generic beverages parent tag.
+        assertTrue(Scoring.isDrink(product("Frooti mango drink", categories = listOf("en:beverages-and-beverages-preparations", "en:plant-based-foods-and-beverages", "en:beverages", "en:fruit-based-foods-and-beverages", "en:fruit-based-beverages", "en:sweetened-beverages"))))
+        assertTrue(Scoring.isDrink(product("Appy Fizz Apple Flavoured Sparkling Drink", categories = listOf("en:beverages-and-beverages-preparations", "en:beverages"))))
+        assertTrue(Scoring.isDrink(product("Swing Coconut Water", categories = listOf("en:beverages-and-beverages-preparations", "en:beverages"))))
+        assertTrue(!Scoring.isDrink(product("Black Raisins", categories = listOf("en:plant-based-foods", "en:fruit-based-foods-and-beverages", "en:dried-fruits", "en:raisins"))))
+        assertTrue(!Scoring.isDrink(product("Kinder joy boy", categories = listOf("en:confectioneries", "en:chocolate-candies", "en:chocolate-eggs", "en:easter-foods-and-drinks"))))
     }
 
     @Test fun nameFallbackCatchesDrinksWithoutCategories() {

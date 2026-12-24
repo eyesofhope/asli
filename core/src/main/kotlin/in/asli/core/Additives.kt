@@ -84,9 +84,12 @@ object Additives {
     )
 
     /** "en:e500ii", "INS 150 d" and "E621" all resolve to a table key. */
+    private val separators = Regex("""[\s\-]""")
+    private val codeRule = Regex("""^(\d{3,4})([a-h])?""")
+
     fun canonical(code: String): String {
-        val c = code.lowercase().substringAfter(':').removePrefix("ins").removePrefix("e").replace(Regex("""[\s\-]"""), "")
-        val m = Regex("""^(\d{3,4})([a-h])?""").find(c) ?: return c
+        val c = code.lowercase().substringAfter(':').removePrefix("ins").removePrefix("e").replace(separators, "")
+        val m = codeRule.find(c) ?: return c
         val (number, letter) = m.destructured
         return if (letter.isNotEmpty() && table.containsKey(number + letter)) number + letter else number
     }

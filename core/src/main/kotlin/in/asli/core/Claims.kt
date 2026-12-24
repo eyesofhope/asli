@@ -9,14 +9,31 @@ object Claims {
     private val wholeWheat = Regex("""(?i)\batta\b|whole[\s-]*(wheat|meal)""")
     private val palm = Regex("""(?i)\bpalm(olein| oil| fat| kernel)?\b|palmolein""")
 
-    // name in title -> pattern for the same thing in the ingredient list
+    // name in title -> compiled pattern for the same thing plus a declared percentage in the ingredient list
+    private fun hero(hero: String, pattern: String) =
+        hero to Regex("""(?i)(?<![a-z])($pattern)(?![a-z])[^,()%]{0,30}[\(\[]?\s*(\d{1,2}(?:\.\d+)?)\s*%""")
+
     private val heroes = listOf(
-        "Oats" to """oats?""", "Ragi" to """ragi|finger millet""", "Millet" to """millets?|jowar|bajra|ragi""",
-        "Almond" to """almonds?|badam""", "Badam" to """almonds?|badam""", "Cashew" to """cashews?|kaju""",
-        "Honey" to """honey""", "Mango" to """mango""", "Orange" to """orange""", "Apple" to """apple""",
-        "Strawberry" to """strawberr(y|ies)""", "Fruit" to """fruit|mango|apple|orange|guava|litchi|pineapple|grape""",
-        "Cocoa" to """cocoa""", "Chocolate" to """cocoa|chocolate""", "Kesar" to """kesar|saffron""",
+        hero("Oats", """oats?"""), hero("Ragi", """ragi|finger millet"""), hero("Millet", """millets?|jowar|bajra|ragi"""),
+        hero("Almond", """almonds?|badam"""), hero("Badam", """almonds?|badam"""), hero("Cashew", """cashews?|kaju"""),
+        hero("Honey", """honey"""), hero("Mango", """mango"""), hero("Orange", """orange"""), hero("Apple", """apple"""),
+        hero("Strawberry", """strawberr(?:y|ies)"""), hero("Fruit", """fruit|mango|apple|orange|guava|litchi|pineapple|grape"""),
+        hero("Cocoa", """cocoa"""), hero("Chocolate", """cocoa|chocolate"""), hero("Kesar", """kesar|saffron"""),
     )
+
+    /** Same as the old regex `(?i)(?<![a-z])word(?![a-z])`, without compiling a regex for every word on every product. */
+    private fun hasWord(text: String, word: String): Boolean {
+        var from = 0
+        while (true) {
+            val at = text.indexOf(word, from)
+            if (at < 0) return false
+            val beforeOk = at == 0 || !text[at - 1].isLetter()
+            val end = at + word.length
+            val afterOk = end >= text.length || !text[end].isLetter()
+            if (beforeOk && afterOk) return true
+            from = at + 1
+        }
+    }
 
     fun check(product: Product): List<ClaimCheck> {
         val title = product.name.lowercase()
@@ -25,7 +42,7 @@ object Claims {
         val all = product.ingredientsText
         val n = product.nutrients
         val out = mutableListOf<ClaimCheck>()
-        fun has(vararg words: String) = words.any { Regex("""(?i)(?<![a-z])${Regex.escape(it)}(?![a-z])""").containsMatchIn(title) }
+        fun has(vararg words: String) = words.any { hasWord(title, it) }
 
         val refinedAt = items.indexOfFirst { refinedFlour.containsMatchIn(it.text) }
         val wholeAt = items.indexOfFirst { wholeWheat.containsMatchIn(it.text) }
@@ -36,9 +53,9 @@ object Claims {
             out += ClaimCheck("Sounds wholesome", "The first and largest ingredient is refined flour (maida).")
         }
 
-        for ((hero, pattern) in heroes) {
+        for ((hero, regex) in heroes) {
             if (!has(hero.lowercase())) continue
-            val match = Regex("""(?i)(?<![a-z])($pattern)(?![a-z])[^,()%]{0,30}[\(\[]?\s*(\d{1,2}(?:\.\d+)?)\s*%""").find(all) ?: continue
+            val match = regex.find(all) ?: continue
             val percent = match.groupValues.last().toDoubleOrNull() ?: continue
             if (percent < 25) {
                 out += ClaimCheck("“$hero” in the name", "The label declares only ${fmt(percent)}% ${match.groupValues[1].lowercase()}.")

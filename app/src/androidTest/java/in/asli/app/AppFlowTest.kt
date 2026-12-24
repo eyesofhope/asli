@@ -45,12 +45,62 @@ class AppFlowTest {
         }
     }
 
-    private fun lookupByNumber(code: String) {
+    private fun openScanner() {
+        waitForText("Scan a pack")
+        compose.onNodeWithText("Scan a pack").performClick()
         waitForText("Type number")
+    }
+
+    private fun lookupByNumber(code: String) {
+        openScanner()
         compose.onNodeWithText("Type number").performClick()
         waitForText("Type the barcode number")
         compose.onNode(hasSetTextAction()).performTextInput(code)
         compose.onNodeWithText("Look up").performClick()
+    }
+
+    @Test
+    fun homeShowsRealPacksWithGradesAndWarnings() {
+        waitForText("Harmful to watch")
+        waitForText("Good picks")
+        // Real, recognisable Indian packs on the harmful rail, with a grade and a high-nutrient flag.
+        waitForText("Britannia bourbon 100g")
+        compose.onNodeWithText("Britannia bourbon 100g").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Score 1, Best avoided").assertExists()
+        waitForText("High sat fat", substring = true)
+    }
+
+    @Test
+    fun homeSearchFindsProductAndOpensHealthAndProductOverview() {
+        waitForText("Harmful to watch")
+        compose.onNodeWithTag("home-search").performTextInput("parle-g")
+        waitForText("results", substring = true)
+        waitForText("Parle-G Biscuit")
+        compose.onNodeWithText("Parle-G Biscuit").performClick()
+        waitForText("Health overview")
+        compose.onNodeWithText("Limit this").assertExists()
+        compose.onNodeWithContentDescription("Score 34 out of 100").assertExists()
+        compose.onNodeWithText("Product overview").performScrollTo().assertExists()
+        compose.onNodeWithText("Processing").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun homeSearchWithNoMatchOffersScan() {
+        waitForText("Harmful to watch")
+        compose.onNodeWithTag("home-search").performTextInput("zzzznotapack")
+        waitForText("No match for", substring = true)
+        compose.onNodeWithText("Scan a pack").assertExists()
+    }
+
+    @Test
+    fun categoryChipFiltersTheCatalogue() {
+        waitForText("Harmful to watch")
+        compose.onNodeWithText("Biscuits").performClick()
+        // The "All products" header switches to the chosen shelf.
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("All products").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Biscuits").fetchSemanticsNodes().size == 2
+        }
     }
 
     @Test
@@ -64,7 +114,7 @@ class AppFlowTest {
 
     @Test
     fun invalidNumberExplainsProblemAndDisablesLookup() {
-        waitForText("Type number")
+        openScanner()
         compose.onNodeWithText("Type number").performClick()
         waitForText("Type the barcode number")
         compose.onNode(hasSetTextAction()).performTextInput("8901719134846")
@@ -92,6 +142,8 @@ class AppFlowTest {
             if (!wasSelected) runCatching {
                 compose.onNodeWithContentDescription("Back").performClick()
                 waitForText("Type number")
+                compose.onNodeWithContentDescription("Back").performClick()
+                waitForText("Scan a pack")
                 compose.onNodeWithContentDescription("Your health profile").performClick()
                 waitForText("Diabetes")
                 compose.onNodeWithText("Diabetes").performClick()
@@ -101,6 +153,7 @@ class AppFlowTest {
 
     @Test
     fun typedLabelScoresAndCanBeRemoved() {
+        openScanner()
         waitForText("Read label")
         compose.onNodeWithText("Read label").performClick()
         waitForText("Check the details")

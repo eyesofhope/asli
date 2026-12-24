@@ -18,7 +18,7 @@ object Alternatives {
                 .filter { it.barcode != target.barcode && category in it.categories && Scoring.isDrink(it) == targetIsDrink }
                 .map { Alternative(it, Scoring.assess(it)) }
                 // Only products with full numbers and an ingredient list can be recommended.
-                .filter { (p, a) -> a.score != null && a.score >= score + 10 && a.missing.isEmpty() && p.ingredientsText.isNotBlank() }
+                .filter { (p, a) -> a.score != null && a.score >= score + 10 && a.missing.isEmpty() && Scoring.hasIngredients(p) }
                 .sortedByDescending { it.assessment.score }
                 .distinctBy { it.product.name.lowercase() }
                 .take(limit).toList()

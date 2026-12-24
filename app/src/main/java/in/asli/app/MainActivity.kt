@@ -15,6 +15,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import `in`.asli.app.ui.CompareScreen
 import `in`.asli.app.ui.HistoryScreen
+import `in`.asli.app.ui.HomeScreen
 import `in`.asli.app.ui.LabelScreen
 import `in`.asli.app.ui.ProductScreen
 import `in`.asli.app.ui.ScanScreen
@@ -37,14 +38,24 @@ private fun AsliNav(model: AsliViewModel) {
     fun open(code: String) = nav.navigate("product/$code") { launchSingleTop = true }
     NavHost(
         navController = nav,
-        startDestination = "scan",
+        startDestination = "home",
         enterTransition = { slideInHorizontally { it / 6 } + fadeIn() },
         exitTransition = { fadeOut() },
         popEnterTransition = { fadeIn() },
         popExitTransition = { slideOutHorizontally { it / 6 } + fadeOut() },
     ) {
+        composable("home") {
+            HomeScreen(
+                model = model,
+                onOpen = ::open,
+                onScan = { nav.navigate("scan") },
+                onHistory = { nav.navigate("history") },
+                onYou = { nav.navigate("you") },
+            )
+        }
         composable("scan") {
             ScanScreen(
+                onBack = { nav.popBackStack() },
                 onProduct = ::open,
                 onLabel = { nav.navigate("label/$it") },
                 onHistory = { nav.navigate("history") },
@@ -68,7 +79,7 @@ private fun AsliNav(model: AsliViewModel) {
                 model = model,
                 barcode = code,
                 onBack = { nav.popBackStack() },
-                onSaved = { nav.navigate("product/$code") { popUpTo("scan") } },
+                onSaved = { nav.navigate("product/$code") { popUpTo("home") } },
             )
         }
         composable("history") {
