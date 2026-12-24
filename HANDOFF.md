@@ -51,6 +51,7 @@ Debug default backend is `http://10.0.2.2:8000` (emulator only; cleartext allowe
 - UI trend research was shallow. Do more if redesigning.
 
 ## Environment pitfalls
+- Keep AGP pinned to **9.4.0**: the owner's Android Studio supports up to AGP 9.4.0 and refuses to sync a project on 9.5.3.
 - Open Food Facts `/api/v2/search` returned 503 repeatedly. Single product `/api/v3/product/{code}` worked. Bulk fetch uses `search.openfoodfacts.org`.
 - `compileSdk` needs 37.2 (libraries require 37.1+).
 - AVD `Pixel_7_Pro`: went `offline` in adb and hung (only 2.8 GB of 15 GB RAM free at the time). Second attempt interrupted by a session failure. Prefer a physical phone.
